@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const order = ['../shared/sim.js', 'src/audio.js', 'src/api.js', 'src/ads.js', 'src/game.js', 'src/share.js', 'src/main.js'];
+const order = ['../shared/sim.js', 'src/audio.js', 'src/api.js', 'src/ads.js', 'src/doll.js', 'src/game.js', 'src/share.js', 'src/main.js'];
 
 let js = '';
 for (const f of order) {

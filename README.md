@@ -1,6 +1,6 @@
 # Hold & Hop
 
-A one-finger daily jumping game. Press and hold to charge, let go to hop a little roly-poly doll across steel tiffins, brass urlis, carrom boards, tablas, painted trunks and Athangudi tiles. Everyone gets the same course each day (new one at 7pm IST), so families can compete fairly in their own WhatsApp groups.
+A one-finger daily jumping game. Press and hold to charge, let go to hop a little Thanjavur doll across steel tiffins, brass urlis, carrom boards, tablas, painted trunks and Athangudi tiles. Everyone gets the same course each day (new one at 7pm IST), so families can compete fairly in their own WhatsApp groups.
 
 ## What's in here
 
@@ -8,6 +8,7 @@ A one-finger daily jumping game. Press and hold to charge, let go to hop a littl
 shared/sim.js        Game rules. Runs in the app AND on the server (anti-cheat replay)
 web/                 The game (plain HTML5 canvas, no dependencies)
   src/game.js        Drawing, animation, input, the three looks
+  src/doll.js        The three dolls: Bommi, Raja, Appu (bodies, faces, arms)
   src/main.js        Screens and app flow
   src/audio.js       All sounds, made with WebAudio (no audio files)
   src/api.js         Talks to the Worker, falls back to offline
@@ -16,6 +17,7 @@ web/                 The game (plain HTML5 canvas, no dependencies)
   src/style.css      All the UI styling
   fonts/             Baloo 2, Mukta, Rozha One (Latin subsets, SIL Open Font License)
   build.mjs          Builds web/dist/index.html (one file, fonts included)
+  tools/             make-icons.mjs, only needed when the app icon changes
 worker/              Cloudflare Worker + D1 + KV backend
 android/             The Android app (WebView shell, share, reminder, AdMob)
 test/                node test/sim.test.mjs, node --no-warnings test/worker.test.mjs
@@ -37,7 +39,7 @@ Without the backend the game runs in offline mode. Daily course, practice, score
 - **Every hop is different.** The next object can be right next door or far away (gap 0.14 to 1.5 units at the start, up to 2.0 later), and big or small (half-width 0.5 to 0.86, shrinking to 0.4 to 0.66). If the new distance comes out close to the last one, it is rolled again, so two similar distances in a row only happen about one hop in five.
 - Land on the next object: +1. Land in the centre (within 0.2 units): +2, then +4, +6... up to +32 for a perfect streak.
 - A perfect landing blooms a rangoli on the floor around the object, with a puff of marigold petals and a ring racing outward. It starts as white kolam lines, fills with colour powder from a streak of 3, and gets a ring of dots from 6. That's the signature moment.
-- The doll wobbles like a Thanjavur roly-poly when it lands, and leaves a dotted trail in the air.
+- The doll wobbles like a Thanjavur roly-poly when it lands, its head nods on for a second after, and it leaves a dotted trail in the air.
 - Red radio and puja plate: stay 2 s on them for +15 / +10. A ring on the floor fills while you wait.
 - The floor colour changes every 10 hops.
 - Medals by score: Iron 25, Copper 75, Brass 150, Silver 300, Gold 500. Game over shows the medal and how far the next one is.
@@ -57,7 +59,7 @@ Measured in a slow-phone simulation (4x slower CPU, no graphics chip): about 10 
 
 ## Design
 
-**The world:** bright tiled floors (big mosaic tiles with a small dark stud where four meet, like old Indian homes) with the things from an Indian home sitting on them like toys. The objects are an Athangudi tile (4 colourways), a Sivakasi "HOP BRAND" matchbox, a carrom board with coins, a painted steel trunk, a steel tiffin, a hand-painted enamel tiffin, a brass urli with floating flowers, a tabla, a red transistor radio and a puja plate with a lamp. The player is a roly-poly doll with a hair bun and a string of jasmine.
+**The world:** bright tiled floors (big mosaic tiles with a small dark stud where four meet, like old Indian homes) with the things from an Indian home sitting on them like toys. The objects are an Athangudi tile (4 colourways), a Sivakasi "HOP BRAND" matchbox, a carrom board with coins, a painted steel trunk, a steel tiffin, a hand-painted enamel tiffin, a brass urli with floating flowers, a tabla, a red transistor radio and a puja plate with a lamp.
 
 **Three looks** (Settings > Look), same game underneath:
 
@@ -69,9 +71,19 @@ Measured in a slow-phone simulation (4x slower CPU, no graphics chip): about 10 
 
 **Type:** Baloo 2 (Ek Type) for titles, numbers and buttons. It is chunky and friendly, and has matching Tamil (Baloo Thambi 2) and Hindi versions for later. Mukta for reading text.
 
+**The dolls** (`web/src/doll.js`): the first doll was a plain red egg with two dots for eyes, and it was too basic. Now there are three to pick from in Settings.
+
+- **Bommi**, the dancing doll: pink silk skirt with a green pleated fan and a gold border, jasmine and kanakambaram round her bun, a pendant on her forehead, jhumkas that swing.
+- **Raja**, the king from the old roly-poly pair: gold crown over a purple turban, pearls, a green sash, a curled moustache.
+- **Appu**, a temple elephant calf: gold forehead piece, marigold garland, festival cloth on his back. His trunk goes up when things go well.
+
+Each one is built from parts so it can act. The head sits on a spring and nods after every landing, the way a real thalaiyatti bommai does when you tap it. The eyes follow the next thing to land on and glance at you now and then. They blink. The arms go up in the air and on a perfect landing, and push down while you hold. There are five faces: calm, blink, happy, squeezing with effort, and "oops" when a jump is going to miss.
+
+For speed, the body and the five faces are each drawn once and stamped. Only the arms, the dark of the eyes and the earrings are drawn fresh each frame, and those are a few strokes.
+
 **Screens:** the home screen is the game itself, with the doll playing a demo course behind a sticker-style name (white letters, ink edge, hard drop). Under it sits the week strip with your streak. Buttons are in the thumb zone at the bottom. While playing, the score is lettered the same way and a chip shows the perfect streak. Game over is one white sheet with the score, the medal and its progress bar, a preview of the share picture, and three clear actions. Settings and Leaderboard open as a white sheet under a strip of floor, with the doll standing on the edge.
 
-**References borrowed from:** Jump Jump (the core mechanic, clean stage, soft shadows), Crossy Road (the home screen is the live game), Monument Valley (flat colour fields that change through the journey), Wordle (one shared daily puzzle with a shareable result), and real objects: Athangudi tiles from Chettinad, Thanjavur roly-poly dolls, Sivakasi matchbox labels, an urli with floating flowers.
+**References borrowed from:** Jump Jump (the core mechanic, clean stage, soft shadows), Crossy Road (the home screen is the live game), Monument Valley (flat colour fields that change through the journey), Wordle (one shared daily puzzle with a shareable result), and real objects: Athangudi tiles from Chettinad, Thanjavur dolls (the nodding dancing doll, the roly-poly king and queen pair, the way they are hand-painted in bright colours), a Bharatanatyam costume with its pleated fan, a temple elephant's nettipattam, Sivakasi matchbox labels, an urli with floating flowers.
 
 **Not used:** diagonal gradients, glows, sparkles, emoji icons, Inter / Poppins / Montserrat. Icons are hand-drawn SVG. The floor has a soft pool of light under the scene and a little paper grain, nothing else.
 
@@ -129,7 +141,7 @@ In a browser, "Send to WhatsApp" is a plain `wa.me` link, so it works everywhere
 
 - **Package:** `com.superapps.holdandhop` (test builds add `.debug`, so they install next to the Play Store app)
 - **minSdk 24, targetSdk 36**, Android Gradle Plugin 8.11.1, Gradle 8.14.3, JDK 17
-- **Version:** 1.1.0 (versionCode 2), set in `android/app/build.gradle.kts`
+- **Version:** 1.2.0 (versionCode 3), set in `android/app/build.gradle.kts`
 
 What the native side adds, through `window.HHNative`:
 
@@ -180,7 +192,7 @@ Not built yet. The same `web/dist/index.html` can go inside a WKWebView app that
 ## Before launch
 
 - Test the APK on real phones (share to WhatsApp, the 7pm reminder, ads, back button, small and large screens).
-- Final app icon and store screenshots (`web/public/icon.svg` is a first pass in the new look).
+- Store screenshots. The app icon is Bommi hopping on a tile; `web/tools/make-icons.mjs` remakes the PNGs if the doll or `web/public/icon.svg` changes.
 - Privacy policy (AdMob data, plus the chosen name and scores once the leaderboard server is on).
 - Real AdMob ids, upload key, Play listing.
 - Tamil and Hindi text, with Baloo Thambi 2 and Baloo 2's Devanagari.

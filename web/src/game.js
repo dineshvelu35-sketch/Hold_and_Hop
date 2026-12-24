@@ -8,10 +8,10 @@
 //  - if frames still come slowly, the drawing resolution steps down by itself
 import { newRun, jump, continueRun, claimBonus, CFG, onBlock } from '../../shared/sim.js';
 import { Sound } from './audio.js';
+import { DOLLS, FACES, paintBody, paintHead, paintArms, paintHeadLive } from './doll.js';
 
 const C = 0.8660254;
 const TAU = Math.PI * 2;
-const DOLL = 1.22; // the doll's size against one floor unit
 
 // how tall each object looks (visual only, the rules ignore height)
 const HEIGHT = { tile: 0.2, matchbox: 0.34, carrom: 0.18, trunk: 0.5, tiffin: 0.62, enamel: 0.62, urli: 0.36, tabla: 0.58, radio: 0.58, thali: 0.14 };
@@ -97,6 +97,8 @@ export class Game {
     this.floorEl = (layers && layers.floor) || null;
     this.lookName = 'colour';
     this.look = LOOKS.colour;
+    this.dollName = 'bommi';
+    this.who = DOLLS.bommi;
     this.vibrate = true;
     this.paused = false;
     this.keysOn = false;
@@ -130,6 +132,18 @@ export class Game {
     this._emitFloor();
   }
 
+  setDoll(name) {
+    if (!DOLLS[name]) name = 'bommi';
+    this.dollName = name;
+    this.who = DOLLS[name];
+    this.plSprite = null; this.plShadow = null;
+  }
+
+  // the hopper: where it is, how it leans, and the spring its head sits on
+  _newPl(b, y) {
+    return { x: b.x, z: b.z, y, rot: 0, tip: 0, alpha: 1, wob0: -1e9, wobDir: 1, hb: 0, hv: 0, hy: 0, hyv: 0, joy0: -1e9, blink: Math.random() * 3000 };
+  }
+
   setup(seed, opts) {
     this.mode = opts.mode || 'practice';
     this.auto = this.mode === 'idle'; // home screen: the doll plays by itself
@@ -141,7 +155,7 @@ export class Game {
     this.shown = 1;
     this.blkCache.clear(); this.shCache.clear();
     const b = this.run.course.get(0);
-    this.pl = { x: b.x, z: b.z, y: this.top(b), rot: 0, tip: 0, alpha: 1, wob0: -1e9, wobDir: 1 };
+    this.pl = this._newPl(b, this.top(b));
     this.anim = null;
     this.press = 0;
     this.pressRelease = null;
@@ -162,7 +176,7 @@ export class Game {
     if (!continueRun(this.run)) return false;
     this.events.push('c');
     const b = this.run.course.get(this.run.idx);
-    this.pl = { x: b.x, z: b.z, y: this.top(b) + 1.4, rot: 0, tip: 0, alpha: 1, wob0: -1e9, wobDir: 1 };
+    this.pl = this._newPl(b, this.top(b) + 1.4);
     this.anim = { kind: 'drop', t0: performance.now(), dur: 420, y0: this.pl.y, y1: this.top(b) };
     this.phase = 'jumping';
     return true;
@@ -298,6 +312,7 @@ export class Game {
       peak: 0.75 + dist * 0.22, res,
       flip: res.target.dir === 0 ? 1 : -1,
     };
+    this.pl.hv -= this.anim.flip * 0.0035; this.pl.hyv += 0.0009; // the head is a beat late leaving
     this.pressRelease = { t0: performance.now(), amount: this.press, idx: from.i };
     this.press = 0;
     this.trail = [];
@@ -307,7 +322,7 @@ export class Game {
   _bonusFx(b, amount) {
     if (b.kind === 'radio') { this._snd('radio'); this.notesUntil = performance.now() + 1600; this.notesFrom = b; }
     if (b.kind === 'thali') { this._snd('bell'); this.lit[b.i] = true; }
-    this._float(b.x, b.z, this.top(b) + 1.35, '+' + amount + ' bonus', true);
+    this._float(b.x, b.z, this.top(b) + this._tall() + 0.26, '+' + amount + ' bonus', true);
     if (!this.auto && this.hooks.onScore) this.hooks.onScore(this.run.score, { bonus: amount });
   }
 
@@ -332,7 +347,9 @@ export class Game {
     const b = res.outcome === 'land' ? res.target : res.from;
     this._snd('land', b.kind);
     this.landDip = { idx: b.i, t0: now }; // the object gives a little under the doll
-    pl.wob0 = now; pl.wobDir = a.flip;    // and the doll wobbles like a roly-poly
+    pl.wob0 = now; pl.wobDir = a.flip;    // the doll wobbles like a roly-poly
+    pl.hv += a.flip * 0.0078; pl.hyv += 0.0012; // and its head nods on, the way a thalaiyatti bommai's does
+    if (res.outcome === 'land' && res.perfect) pl.joy0 = now;
     if (res.outcome === 'land') {
       if (res.perfect) {
         this._snd('perfect', res.streak);
@@ -343,11 +360,11 @@ export class Game {
         if (this.decals.length > (this.lite ? 6 : 10)) this.decals.shift();
         this.ripples.push({ x: b.x, z: b.z, r: reach, t0: now });
         this._burst(a.x1, a.z1, a.y1);
-        this._float(a.x1, a.z1, a.y1 + 1.3, res.streak > 1 ? `Perfect x${res.streak}  +${res.gained}` : `Perfect  +${res.gained}`, true);
+        this._float(a.x1, a.z1, a.y1 + this._tall() + 0.2, res.streak > 1 ? `Perfect x${res.streak}  +${res.gained}` : `Perfect  +${res.gained}`, true);
       } else {
         this._buzz(12);
         this._dust(a.x1, a.z1, a.y1, 6);
-        this._float(a.x1, a.z1, a.y1 + 1.3, '+1', false);
+        this._float(a.x1, a.z1, a.y1 + this._tall() + 0.16, '+1', false);
       }
       this.shown = run.idx + 1;
       run.course.get(this.shown);
@@ -436,7 +453,7 @@ export class Game {
         pl.z = a.z0 + (a.z1 - a.z0) * t;
         pl.y = a.y0 + (a.y1 - a.y0) * t + 4 * a.peak * t * (1 - t);
         pl.rot = TAU * ease(t) * a.flip;
-        this.trail.push({ x: pl.x, z: pl.z, y: pl.y + 0.4, t: now });
+        this.trail.push({ x: pl.x, z: pl.z, y: pl.y + 0.55, t: now });
         if (this.trail.length > 14) this.trail.shift();
         if (t >= 1) this._landed(a);
       } else if (a.kind === 'tip') {
@@ -449,8 +466,15 @@ export class Game {
         }
       } else if (a.kind === 'drop') {
         pl.y = a.y0 + (a.y1 - a.y0) * t * t;
-        if (t >= 1) { this.anim = null; this.phase = 'ready'; this.landedAt = now; pl.wob0 = now; this._snd('land', 'tile'); }
+        if (t >= 1) { this.anim = null; this.phase = 'ready'; this.landedAt = now; pl.wob0 = now; pl.hv += 0.006; pl.hyv += 0.0012; this._snd('land', 'tile'); }
       }
+    }
+
+    // the head's spring: a nod from side to side, and a little bounce up and down
+    for (let left = Math.min(dt, 50); left > 0; left -= 17) {
+      const h = Math.min(17, left);
+      pl.hv += (-0.00046 * pl.hb - 0.0042 * pl.hv) * h; pl.hb += pl.hv * h;
+      pl.hyv += (-0.0007 * pl.hy - 0.007 * pl.hyv) * h; pl.hy += pl.hyv * h;
     }
 
     // camera follows the midpoint of the current and next object
@@ -532,7 +556,7 @@ export class Game {
       if (pl.alpha > 0.5) this._playerShadow(pl, surf);
       if (this.phase === 'charging') this._chargeRing(pl, surf);
       const wt = now - pl.wob0;
-      const wob = wt < 1100 ? 0.2 * Math.exp(-wt / 260) * Math.sin(wt / 52) * pl.wobDir : 0;
+      const wob = wt < 1100 ? 0.15 * Math.exp(-wt / 260) * Math.sin(wt / 52) * pl.wobDir : 0;
       this._player(pl.x, pl.z, grounded ? surf : pl.y, this.phase === 'charging' ? this.press : 0, pl.rot, pl.tip + wob, pl.alpha, now);
     };
     for (const it of list) {
@@ -734,10 +758,10 @@ export class Game {
   _playerShadow(pl, surf) {
     const g = this.ctx, S = this.S, d = this.dpr;
     if (!this.plShadow) {
-      const half = Math.ceil(0.6 * S), k = this.look.soft ? Math.min(1, d * 0.5) : d;
+      const half = Math.ceil(0.68 * S), k = this.look.soft ? Math.min(1, d * 0.5) : d;
       const cv = newCanvas(half * 2 * k, half * 2 * k), c = cv.getContext('2d'), off = cv.width * 2;
       c.setTransform(k * C * S, -k * 0.5 * S, k * C * S, k * 0.5 * S, cv.width / 2 - off, cv.height / 2);
-      c.beginPath(); c.arc(0.03, 0.09, 0.26, 0, TAU);
+      c.beginPath(); c.arc(0.03, 0.09, this.who.base * this.who.size * 0.92, 0, TAU);
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.shadowColor = this.look.soft ? 'rgba(30,14,50,0.42)' : 'rgba(27,23,20,0.55)';
       c.shadowBlur = (this.look.soft ? 0.07 : 0.004) * S * k; c.shadowOffsetX = off;
@@ -1082,83 +1106,99 @@ export class Game {
     g.globalAlpha = 1;
   }
 
-  // ----- the hopper: a Thanjavur-style roly-poly doll -----
-  // drawn standing at (0, 0), u = its size in pixels
-  _doll(g, u) {
-    const L = this.look;
-    const body = () => {
-      g.beginPath();
-      g.moveTo(-0.2 * u, -0.16 * u);
-      g.bezierCurveTo(-0.2 * u, 0.055 * u, 0.2 * u, 0.055 * u, 0.2 * u, -0.16 * u);
-      g.bezierCurveTo(0.2 * u, -0.4 * u, 0.12 * u, -0.56 * u, 0, -0.56 * u);
-      g.bezierCurveTo(-0.12 * u, -0.56 * u, -0.2 * u, -0.4 * u, -0.2 * u, -0.16 * u);
-      g.closePath();
-    };
-    body();
-    if (L.smooth) {
-      const gr = g.createLinearGradient(-0.2 * u, 0, 0.2 * u, 0);
-      gr.addColorStop(0, '#ff7a63'); gr.addColorStop(0.4, '#f04a3a'); gr.addColorStop(1, '#b52a20');
-      g.fillStyle = gr;
-    } else g.fillStyle = '#f04a3a';
-    g.fill();
-    g.save(); body(); g.clip();
-    g.fillStyle = '#f7c331'; g.fillRect(-0.3 * u, -0.215 * u, 0.6 * u, 0.09 * u);
-    g.fillStyle = '#fff8e6'; g.fillRect(-0.3 * u, -0.238 * u, 0.6 * u, 0.022 * u);
-    g.fillStyle = '#d62f3a';
-    for (let i = -2; i <= 2; i++) { g.beginPath(); g.arc(i * 0.085 * u, -0.17 * u, 0.017 * u, 0, TAU); g.fill(); }
-    g.fillStyle = 'rgba(110,16,30,0.2)'; g.beginPath(); g.ellipse(0.22 * u, -0.25 * u, 0.13 * u, 0.4 * u, 0, 0, TAU); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.ellipse(-0.105 * u, -0.37 * u, 0.032 * u, 0.1 * u, 0.25, 0, TAU); g.fill();
-    g.restore();
-    if (L.outline) { body(); g.strokeStyle = L.outline; g.lineWidth = 2; g.stroke(); }
-    // head
-    const hy = -0.67 * u, hr = 0.158 * u;
-    g.fillStyle = '#f1c79d'; g.beginPath(); g.arc(0, hy, hr, 0, TAU); g.fill();
-    if (L.outline) g.stroke();
-    else {
-      g.save(); g.beginPath(); g.arc(0, hy, hr, 0, TAU); g.clip();
-      g.fillStyle = 'rgba(150,80,40,0.2)'; g.beginPath(); g.arc(0.14 * u, hy + 0.03 * u, hr, 0, TAU); g.fill();
-      g.restore();
-    }
-    // hair, bun and a string of jasmine
-    g.fillStyle = '#2a2030';
-    g.beginPath(); g.arc(0, hy, hr * 1.02, Math.PI + 0.22, TAU - 0.22); g.quadraticCurveTo(0, hy - hr * 0.82, -Math.cos(0.22) * hr * 1.02, hy - Math.sin(0.22) * hr * 1.02); g.fill();
-    g.beginPath(); g.arc(0, hy - hr * 1.2, hr * 0.46, 0, TAU); g.fill();
-    g.fillStyle = '#ffffff';
-    for (let i = 0; i < 5; i++) {
-      const t = Math.PI * (0.12 + i * 0.19);
-      g.beginPath(); g.arc(Math.cos(t) * hr * 0.5, hy - hr * 1.14 + Math.sin(t) * hr * 0.36, hr * 0.13, 0, TAU); g.fill();
-    }
-    // face
-    g.fillStyle = '#2a2030';
-    g.beginPath(); g.arc(-0.056 * u, hy + 0.012 * u, 0.018 * u, 0, TAU); g.fill();
-    g.beginPath(); g.arc(0.056 * u, hy + 0.012 * u, 0.018 * u, 0, TAU); g.fill();
-    g.fillStyle = '#d62f3a'; g.beginPath(); g.arc(0, hy - 0.046 * u, 0.014 * u, 0, TAU); g.fill();
-    g.strokeStyle = '#8a3b2a'; g.lineWidth = Math.max(1, 0.014 * u); g.lineCap = 'round';
-    g.beginPath(); g.arc(0, hy + 0.04 * u, 0.04 * u, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
+  // ----- the hopper -----
+  // The body and each face are drawn once (see doll.js) and stamped. Arms, the dark of the eyes and
+  // the earrings are a few strokes, so they are drawn fresh and can move.
+  _part(box, unit, paint) {
+    const d = this.dpr, pad = 3, l = box[0], t = box[1];
+    const cv = newCanvas((Math.ceil((box[2] - l) * unit) + pad * 2) * d, (Math.ceil((box[3] - t) * unit) + pad * 2) * d), g = cv.getContext('2d');
+    g.setTransform(d * unit, 0, 0, d * unit, d * (pad - l * unit), d * (pad - t * unit));
+    paint(g);
+    return { cv, ax: pad - l * unit, ay: pad - t * unit, w: cv.width / d, h: cv.height / d };
   }
 
   _playerSprite() {
     if (this.plSprite) return this.plSprite;
-    const u = this.S * DOLL, d = this.dpr;
-    const w = Math.ceil(0.5 * u) + 8, ay = Math.ceil(0.96 * u) + 4, h = ay + Math.ceil(0.06 * u) + 4;
-    const cv = newCanvas(w * d, h * d), g = cv.getContext('2d');
-    g.setTransform(d, 0, 0, d, d * w / 2, d * ay);
-    this._doll(g, u);
-    return (this.plSprite = { cv, ax: w / 2, ay });
+    const who = this.who, L = this.look, u = this.S * who.size, uh = u * who.hs, heads = {};
+    for (const f of FACES) heads[f] = this._part(who.headBox, uh, (g) => paintHead(g, who, L, uh, f));
+    return (this.plSprite = { body: this._part(who.bodyBox, u, (g) => paintBody(g, who, L, u)), heads });
+  }
+
+  // how tall the doll stands, in floor units
+  _tall() { const w = this.who; return (-w.neck + (w.headUp - w.headBox[1]) * w.hs) * w.size; }
+
+  // which face the doll is making
+  _face(now) {
+    const ph = this.phase, pl = this.pl, a = this.anim;
+    if (ph === 'card') return 'joy';
+    if (ph === 'falling' || ph === 'dead') return 'oops';
+    if (ph === 'jumping') return a && a.kind === 'jump' && a.res.outcome === 'fall' && now - a.t0 > a.dur * 0.6 ? 'oops' : 'joy';
+    if (now - pl.joy0 < 950) return 'joy';
+    if (ph === 'charging' && this.press > 0.2) return 'push';
+    const t = (now + pl.blink) % 3700;
+    return t < 130 ? 'blink' : 'idle';
+  }
+
+  // arms: 0 on the hips, 1 thrown up, below 0 pushed down
+  _arms(now) {
+    const ph = this.phase, pl = this.pl, a = this.anim;
+    if (ph === 'card' || ph === 'falling' || ph === 'dead') return 1;
+    if (ph === 'jumping' && a) {
+      const t = clamp01((now - a.t0) / a.dur);
+      return a.kind === 'jump' ? Math.min(1, t / 0.16, (1 - t) / 0.14) : 1;
+    }
+    const j = now - pl.joy0;
+    if (j < 950) return Math.min(1, j / 110, (950 - j) / 260);
+    if (ph === 'charging') return -Math.min(1, this.press * 2.6);
+    return 0;
   }
 
   _player(x, z, y, press, rot, tilt, alpha, now) {
-    const g = this.ctx, u = this.S * DOLL, d = this.dpr, sp = this._playerSprite();
+    const who = this.who, L = this.look, u = this.S * who.size, uh = u * who.hs, d = this.dpr, sp = this._playerSprite(), pl = this.pl;
+    const still = this.phase === 'card';
     const [px, py] = this.P(x, z, y);
+    const face = this._face(now), arms = this._arms(now);
     const breathe = this.phase === 'ready' ? Math.sin(now / 420) * 0.012 : 0;
-    g.save();
-    g.translate(px, py);
-    if (alpha < 1) g.globalAlpha = alpha;
-    if (tilt) g.rotate(tilt);
-    if (rot) { g.translate(0, -0.42 * u); g.rotate(rot); g.translate(0, 0.42 * u); }
-    g.scale(1 + 0.16 * press, 1 - 0.3 * press + breathe);
-    g.drawImage(sp.cv, -sp.ax, -sp.ay, sp.cv.width / d, sp.cv.height / d);
-    g.restore();
+    const sx = 1 + 0.14 * press, sy = 1 - 0.26 * press + breathe;
+    const nod = still ? 0.1 : pl.hb + (press ? Math.sin(now / 23) * 0.05 * press : 0);
+    const bounce = still ? 0 : pl.hy;
+    // eyes: on the next thing to land on, with a glance at you now and then
+    let lx = 0, ly = 0.25;
+    if (!still && this.run && (now + pl.blink) % 6400 < 5500) {
+      const n = this.run.course.get(this.run.idx + 1);
+      lx = (n.x - pl.x) > (n.z - pl.z) ? 1 : -1; ly = -0.5;
+    }
+    const paint = (g) => {
+      if (tilt) g.rotate(tilt);
+      if (rot) { g.translate(0, -0.5 * u); g.rotate(rot); g.translate(0, 0.5 * u); }
+      g.save();
+      g.scale(sx, sy);
+      g.drawImage(sp.body.cv, -sp.body.ax, -sp.body.ay, sp.body.w, sp.body.h);
+      if (who.arms) { g.scale(u, u); paintArms(g, who, L, u, arms); }
+      g.restore();
+      const h = sp.heads[face];
+      g.translate(0, (who.neck * sy + bounce) * u);
+      g.rotate(nod);
+      g.translate(0, -who.headUp * uh);
+      g.drawImage(h.cv, -h.ax, -h.ay, h.w, h.h);
+      g.scale(uh, uh);
+      paintHeadLive(g, who, L, uh, face, lx, ly, Math.max(-0.9, Math.min(0.9, -(nod + tilt) * 1.3 - pl.hv * 70)));
+    };
+    const g = this.ctx;
+    if (alpha >= 1) {
+      g.save(); g.translate(px, py); paint(g); g.restore();
+      return;
+    }
+    // a fading doll is put together off screen first, so its parts don't show through each other
+    const half = Math.ceil(u * 1.5);
+    if (!this.scratch || this.scratch.width !== Math.ceil(half * 2 * d)) this.scratch = newCanvas(half * 2 * d, half * 2 * d);
+    const c = this.scratch.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.scratch.width, this.scratch.height);
+    c.setTransform(d, 0, 0, d, half * d, half * d);
+    paint(c);
+    g.globalAlpha = alpha;
+    g.drawImage(this.scratch, px - half, py - half, half * 2, half * 2);
+    g.globalAlpha = 1;
   }
 
   _particles(now) {

@@ -1,6 +1,7 @@
 // Hold & Hop - screens and app flow.
 import { hashSeed, dayKey, nextCourseAt, CFG } from '../../shared/sim.js';
 import { Game, LOOKS, DEMO_SEED } from './game.js';
+import { DOLLS, DOLL_IDS, paintDoll, dollBox } from './doll.js';
 import { Sound } from './audio.js';
 import { Api, Store } from './api.js';
 import { Ads } from './ads.js';
@@ -10,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const LAUNCH_DAY = '2026-12-24';
 
 const st = {
-  settings: Object.assign({ sound: true, vib: true, steady: false, big: false, remind: false, look: 'colour' }, Store.get('settings', {})),
+  settings: Object.assign({ sound: true, vib: true, steady: false, big: false, remind: false, look: 'colour', doll: 'bommi' }, Store.get('settings', {})),
   day: dayKey(Date.now()),
   seed: 0,
   online: false,
@@ -68,8 +69,12 @@ function applySettings() {
   document.documentElement.classList.toggle('big', !!s.big);
   Sound.on = !!s.sound;
   game.vibrate = !!s.vib;
+  if (!DOLLS[s.doll]) s.doll = 'bommi';
   $('app').dataset.look = s.look;
+  const fresh = game.lookName !== s.look || game.dollName !== s.doll;
   if (game.lookName !== s.look) game.setLook(s.look);
+  if (game.dollName !== s.doll) game.setDoll(s.doll);
+  if (fresh) pageDolls();
 }
 
 // ---------- today's numbers ----------
@@ -128,10 +133,21 @@ function showMedal(score) {
 
 // small pictures used in the screens
 const RANGOLI_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#e8457e"><ellipse cx="12" cy="5.500" rx="2.600" ry="4.500"/><ellipse cx="12" cy="18.500" rx="2.600" ry="4.500"/><ellipse cx="5.500" cy="12" rx="4.500" ry="2.600"/><ellipse cx="18.500" cy="12" rx="4.500" ry="2.600"/></g><g fill="#f7b52e" transform="rotate(45 12 12)"><ellipse cx="12" cy="5.500" rx="2.600" ry="4.500"/><ellipse cx="12" cy="18.500" rx="2.600" ry="4.500"/><ellipse cx="5.500" cy="12" rx="4.500" ry="2.600"/><ellipse cx="18.500" cy="12" rx="4.500" ry="2.600"/></g><circle cx="12" cy="12" r="3" fill="#fff"/></svg>';
-const dollSvg = (id) => '<svg viewBox="-62 -266 124 284" aria-hidden="true"><defs><linearGradient id="dollRed' + id + '" x1="0" x2="1"><stop offset="0" stop-color="#ff7a63"/><stop offset=".4" stop-color="#f04a3a"/><stop offset="1" stop-color="#b52a20"/></linearGradient><clipPath id="dollBody' + id + '"><path d="M-56-45C-56 15 56 15 56-45 56-112 34-157 0-157-34-157-56-112-56-45Z"/></clipPath></defs>'
-  + '<path d="M-56-45C-56 15 56 15 56-45 56-112 34-157 0-157-34-157-56-112-56-45Z" fill="url(#dollRed' + id + ')"/><g clip-path="url(#dollBody' + id + ')"><rect x="-80" y="-60" width="160" height="25" fill="#f7c331"/><rect x="-80" y="-67" width="160" height="7" fill="#fff8e6"/><g fill="#d62f3a"><circle cx="-48" cy="-47.500" r="5"/><circle cx="-24" cy="-47.500" r="5"/><circle cy="-47.500" r="5"/><circle cx="24" cy="-47.500" r="5"/><circle cx="48" cy="-47.500" r="5"/></g></g>'
-  + '<circle cy="-188" r="44" fill="#f1c79d"/><path d="M-43.500-198A44.500 44.500 0 0 1 43.500-198Q0-232-43.500-198Z" fill="#2a2030"/><circle cy="-241" r="20" fill="#2a2030"/><g fill="#fff"><circle cx="-20" cy="-234" r="6"/><circle cx="-11" cy="-226" r="6"/><circle cy="-223" r="6"/><circle cx="11" cy="-226" r="6"/><circle cx="20" cy="-234" r="6"/></g>'
-  + '<circle cx="-15.500" cy="-184" r="5" fill="#2a2030"/><circle cx="15.500" cy="-184" r="5" fill="#2a2030"/><circle cy="-201" r="4" fill="#d62f3a"/><path d="M-9-170Q0-162 9-170" fill="none" stroke="#8a3b2a" stroke-width="4" stroke-linecap="round"/></svg>';
+// a still picture of a doll, painted by the same code the game uses
+function dollPic(id, h) {
+  const who = DOLLS[id], L = LOOKS[st.settings.look] || LOOKS.colour, box = dollBox(who);
+  const d = Math.min(3, window.devicePixelRatio || 1), u = h / (box[3] - box[1]), w = (box[2] - box[0]) * u;
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(w * d); cv.height = Math.ceil(h * d);
+  cv.style.width = w.toFixed(1) + 'px'; cv.style.height = h + 'px';
+  const g = cv.getContext('2d');
+  g.setTransform(d, 0, 0, d, -box[0] * u * d, -box[1] * u * d);
+  paintDoll(g, who, L, u);
+  return cv;
+}
+function pageDolls() {
+  document.querySelectorAll('.page-doll').forEach((el) => { el.textContent = ''; el.appendChild(dollPic(st.settings.doll, 66)); });
+}
 const AVATAR = ['#f04a3a', '#19a08f', '#3f7fd6', '#f0a12b', '#e25595', '#7a5cd6'];
 function avatar(name) {
   let h = 0;
@@ -480,7 +496,25 @@ function lookSwatch(name) {
 function renderLooks() {
   $('looks').innerHTML = Object.keys(LOOKS).map((k) =>
     `<button type="button" data-look="${k}" class="${st.settings.look === k ? 'on' : ''}" aria-pressed="${st.settings.look === k}">${lookSwatch(k)}${LOOKS[k].label}</button>`).join('');
-  for (const b of $('looks').children) b.onclick = () => { st.settings.look = b.dataset.look; saveSettings(); applySettings(); renderLooks(); };
+  for (const b of $('looks').children) b.onclick = () => { st.settings.look = b.dataset.look; saveSettings(); applySettings(); renderLooks(); renderDolls(); };
+}
+
+function renderDolls() {
+  const box = $('dolls');
+  box.textContent = '';
+  for (const id of DOLL_IDS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = st.settings.doll === id ? 'on' : '';
+    b.setAttribute('aria-pressed', String(st.settings.doll === id));
+    const pic = document.createElement('span');
+    pic.className = 'pic';
+    pic.appendChild(dollPic(id, 78));
+    b.appendChild(pic);
+    b.appendChild(document.createTextNode(DOLLS[id].label));
+    b.onclick = () => { st.settings.doll = id; saveSettings(); applySettings(); renderDolls(); };
+    box.appendChild(b);
+  }
 }
 
 function openSettings() {
@@ -490,6 +524,7 @@ function openSettings() {
   $('setVib').checked = s.vib; $('setRemind').checked = s.remind;
   const me = Store.get('me', null);
   $('nameShow').textContent = (me && me.name) || Store.get('name', '') || 'Not set yet';
+  renderDolls();
   renderLooks();
   if (NATIVE && NATIVE.appVersion) $('foot').textContent = 'Hold & Hop, version ' + NATIVE.appVersion();
 }
@@ -599,7 +634,7 @@ async function boot() {
   bind();
   st.seed = hashSeed('hold-and-hop:' + st.day);
   goHome();
-  document.querySelectorAll('.page-doll').forEach((el, i) => { el.innerHTML = dollSvg(i); });
+  pageDolls();
   makeGrain();
   // pictures drawn before the fonts arrive would carry the wrong lettering, so redraw them once
   try {

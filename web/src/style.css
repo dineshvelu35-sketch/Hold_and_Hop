@@ -137,8 +137,8 @@ svg.i { width: 1.2em; height: 1.2em; flex: none; stroke: currentColor; fill: non
 @keyframes slide { from { transform: translateX(28px); opacity: 0; } }
 .page-head { position: relative; flex: none; display: flex; align-items: center; gap: 12px; width: 100%; max-width: 480px; margin: 0 auto; padding: calc(14px + var(--sat, env(safe-area-inset-top))) 20px 18px; }
 .page-head h2 { font-family: var(--display); font-weight: var(--dw); font-size: 34px; line-height: 1; margin: 4px 0 0; }
-.page-doll { position: absolute; right: 30px; bottom: -2px; width: 27px; }
-.page-doll svg { display: block; width: 100%; height: auto; }
+.page-doll { position: absolute; right: 24px; bottom: 3px; }
+.page-doll canvas { display: block; }
 .inner { flex: 1 0 auto; width: 100%; max-width: 480px; margin: 0 auto; padding: 18px 20px calc(28px + var(--sab, env(safe-area-inset-bottom))); background: var(--paper); border-radius: 26px 26px 0 0; }
 .seg { display: flex; background: var(--tint); border-radius: 14px; padding: 4px; }
 .seg button { flex: 1; min-height: 46px; border-radius: 11px; font-family: var(--display); font-weight: var(--dw2); font-size: 1.05em; color: var(--ink2); }
@@ -172,6 +172,8 @@ select { font: inherit; width: 100%; margin-top: 12px; padding: 12px 14px; borde
 .looks button { flex: 1; padding: 6px 6px 7px; border: 2px solid transparent; border-radius: 14px; background: var(--tint); font-weight: 600; font-size: 0.9em; }
 .looks button.on { border-color: var(--ink); background: #fff; }
 .looks svg { display: block; width: 100%; height: auto; margin-bottom: 4px; border-radius: 9px; }
+.dolls .pic { display: flex; align-items: flex-end; justify-content: center; height: 92px; margin-bottom: 4px; border-radius: 9px; background: var(--floor, #74cbbd); overflow: hidden; }
+.dolls canvas { display: block; margin-bottom: 5px; }
 .how { margin-top: 26px; }
 .how h3 { font-family: var(--display); font-weight: var(--dw); font-size: 26px; margin: 0 0 6px; }
 .how p { margin: 0 0 10px; line-height: 1.5; max-width: 34em; }
