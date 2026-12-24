@@ -3,7 +3,7 @@
 // can replay a run from its hold times and work out the real score.
 // Keep it deterministic: only + - * / and Math.sqrt / Math.round / Math.min / Math.max.
 
-export const SIM_VERSION = 1;
+export const SIM_VERSION = 2;
 
 export const CFG = {
   speed: 0.0030,        // world units per ms of hold (normal)
@@ -64,14 +64,20 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 // and i, never on how the player is doing, so every player gets the same layout.
 export function makeCourse(seed) {
   const r = rng(seed);
-  const blocks = [{ i: 0, x: 0, z: 0, half: 0.8, shape: 'sq', kind: 'tile', bonus: 0, dir: 0, v: 0 }];
+  const blocks = [{ i: 0, x: 0, z: 0, half: 0.8, shape: 'sq', kind: 'tile', bonus: 0, dir: 0, gap: 0.8, v: 0 }];
   function ensure(n) {
     while (blocks.length <= n) {
       const prev = blocks[blocks.length - 1];
       const i = blocks.length;
-      const t = Math.min(1, i / 160);
-      let half = lerp(0.72, 0.42, t) * (0.85 + 0.3 * r());
-      const gap = lerp(0.45, 1.35, t) * (0.6 + 0.8 * r());
+      const t = Math.min(1, i / 120); // how far into the course we are, 0 to 1
+      // Size: anything from a small plate to a big one, from the very first hop.
+      const sMin = lerp(0.5, 0.4, t), sMax = lerp(0.86, 0.66, t);
+      let half = sMin + (sMax - sMin) * r();
+      // Distance: sometimes right next door, sometimes far away. Never two alike in a row.
+      const gMin = 0.14, gMax = lerp(1.5, 2.0, t);
+      let gap = gMin + (gMax - gMin) * r();
+      const again = gMin + (gMax - gMin) * r();
+      if (Math.abs(gap - prev.gap) < 0.4) gap = again;
       const dir = r() < 0.5 ? 0 : 1; // 0 = +x (up-right), 1 = +z (up-left)
       let kind, shape, bonus = 0;
       const roll = r();
@@ -92,7 +98,7 @@ export function makeCourse(seed) {
         i,
         x: prev.x + (dir === 0 ? dist : 0),
         z: prev.z + (dir === 1 ? dist : 0),
-        half, shape, kind, bonus, dir,
+        half, shape, kind, bonus, dir, gap,
         v: Math.floor(r() * 4), // visual variant, no effect on play
       };
       blocks.push(b);

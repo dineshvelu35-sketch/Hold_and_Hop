@@ -33,15 +33,23 @@ final class Ads {
     Ads(Activity activity, WebView web) {
         this.activity = activity;
         this.web = web;
-        try {
-            MobileAds.initialize(activity, status -> {
-                ready = true;
-                loadRewarded();
-                loadInterstitial();
-            });
-        } catch (Throwable t) {
-            // the game works without ads
-        }
+        // Ads start a few seconds after launch and off the main thread, so the first hops stay smooth.
+        main.postDelayed(() -> new Thread(() -> {
+            try {
+                MobileAds.initialize(activity, status -> main.post(() -> {
+                    ready = true;
+                    loadRewarded();
+                }));
+            } catch (Throwable t) {
+                // the game works without ads
+            }
+        }, "ads-init").start(), 3500L);
+    }
+
+    /** Called at every game over, a calm moment: fetch whatever is missing. */
+    void prime() {
+        loadRewarded();
+        loadInterstitial();
     }
 
     boolean rewardedReady() {

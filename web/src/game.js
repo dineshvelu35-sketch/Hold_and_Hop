@@ -1,9 +1,17 @@
 // Hold & Hop - game loop and drawing (canvas 2D, isometric).
+//
+// How it stays smooth on slow phones:
+//  - the floor (colour, tiles, light) is plain CSS behind a see-through canvas,
+//    so the canvas never repaints the whole screen
+//  - every object, the doll, each rangoli and each bit of floating text is drawn
+//    ONCE into a small picture (a sprite) and then just stamped each frame
+//  - if frames still come slowly, the drawing resolution steps down by itself
 import { newRun, jump, continueRun, claimBonus, CFG, onBlock } from '../../shared/sim.js';
 import { Sound } from './audio.js';
 
 const C = 0.8660254;
 const TAU = Math.PI * 2;
+const DOLL = 1.22; // the doll's size against one floor unit
 
 // how tall each object looks (visual only, the rules ignore height)
 const HEIGHT = { tile: 0.2, matchbox: 0.34, carrom: 0.18, trunk: 0.5, tiffin: 0.62, enamel: 0.62, urli: 0.36, tabla: 0.58, radio: 0.58, thali: 0.14 };
@@ -13,22 +21,25 @@ export const LOOKS = {
   colour: {
     label: 'Colour',
     floors: ['#74cbbd', '#f6a590', '#8ec6ef', '#f39bb8', '#a8d78c', '#bdabf1'],
-    joint: 'rgba(255,255,255,0.14)', kolam: '#ffffff', ink: '#1f1b2d',
-    shadow: 'rgba(38,22,58,0.30)', soft: true, smooth: true, outline: null, light: 1,
+    tile: { check: 'rgba(255,255,255,0.08)', joint: 'rgba(255,255,255,0.24)', stud: 'rgba(40,20,70,0.11)' },
+    kolam: '#ffffff', ink: '#1f1b2d',
+    shadow: 'rgba(38,22,58,0.30)', soft: true, smooth: true, outline: null,
     font: '"Baloo 2"', weight: 800,
   },
   clean: {
     label: 'Clean',
     floors: ['#ebe9e4'],
-    joint: 'rgba(0,0,0,0.04)', kolam: '#e2483a', ink: '#1f1b2d',
-    shadow: 'rgba(52,44,38,0.24)', soft: true, smooth: true, outline: null, light: 0.7,
+    tile: { check: 'rgba(255,255,255,0.4)', joint: 'rgba(60,50,40,0.07)', stud: 'rgba(60,50,40,0.08)' },
+    kolam: '#e2483a', ink: '#1f1b2d',
+    shadow: 'rgba(52,44,38,0.24)', soft: true, smooth: true, outline: null,
     font: '"Baloo 2"', weight: 800,
   },
   print: {
     label: 'Print',
     floors: ['#f4c22b', '#f0603f', '#2aa9a0', '#f191b2'],
-    joint: 'rgba(27,23,20,0.08)', kolam: '#fffdf4', ink: '#1b1714',
-    shadow: 'rgba(27,23,20,0.5)', soft: false, smooth: false, outline: '#1b1714', light: 0,
+    tile: { check: 'rgba(255,255,255,0.12)', joint: 'rgba(27,23,20,0.16)', stud: 'rgba(27,23,20,0.2)' },
+    kolam: '#fffdf4', ink: '#1b1714',
+    shadow: 'rgba(27,23,20,0.5)', soft: false, smooth: false, outline: '#1b1714',
     font: '"Rozha One"', weight: 400,
   },
 };
@@ -72,16 +83,18 @@ const COINS = [
 const FLOAT = [[-0.3, -0.22, 0.2, 0], [0.26, -0.3, 0.17, 1], [0.32, 0.2, 0.2, 2], [-0.14, 0.36, 0.16, 3], [0.02, 0.02, 0.15, 5], [-0.5, 0.14, 0.13, 1]];
 
 // the home screen always plays this one course, so it never gives away today's
-export const DEMO_SEED = 51;
+export const DEMO_SEED = 131;
 
 function ease(t) { return 1 - Math.pow(1 - t, 3); }
 function clamp01(t) { return t < 0 ? 0 : t > 1 ? 1 : t; }
+function newCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
 
 export class Game {
-  constructor(canvas, hooks) {
+  constructor(canvas, hooks, layers) {
     this.cv = canvas;
     this.ctx = canvas.getContext('2d');
     this.hooks = hooks || {};
+    this.floorEl = (layers && layers.floor) || null;
     this.lookName = 'colour';
     this.look = LOOKS.colour;
     this.vibrate = true;
@@ -90,6 +103,10 @@ export class Game {
     this.cam = { x: 0, z: 0 };
     this.cy = 0.44;
     this.idleCy = 0.44; // where the home screen scene sits, set by the layout
+    this.quality = 2;   // most device pixels drawn per CSS pixel; steps down by itself on slow phones
+    this.lite = false;
+    this.ft = 16; this.slowMs = 0;
+    this.blkCache = new Map();
     this.shCache = new Map();
     this.petals = [];
     this.last = performance.now();
@@ -97,7 +114,7 @@ export class Game {
     window.addEventListener('resize', () => this.resize());
     this._bindInput();
     this.setup(DEMO_SEED, { mode: 'idle' });
-    const loop = (t) => { if (!this.paused) this.frame(t); requestAnimationFrame(loop); };
+    const loop = (t) => { if (!this.paused) this.frame(t); else this.last = t; requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
 
@@ -106,10 +123,10 @@ export class Game {
     if (!LOOKS[name]) name = 'colour';
     this.lookName = name;
     this.look = LOOKS[name];
-    this.shCache.clear(); this.plShadow = null; this.dots = null;
-    this._makeOverlays();
+    this.flush();
+    this._floorLayer();
     const f = this.look.floors;
-    this.floorFrom = this.floorTo = f[(this.stage || 0) % f.length];
+    this.floorTo = f[(this.stage || 0) % f.length];
     this._emitFloor();
   }
 
@@ -119,23 +136,24 @@ export class Game {
     this.steadyRun = !!opts.steady && !this.auto;
     this.run = newRun(seed, this.steadyRun);
     this.events = [];
-    this.decals = []; this.parts = []; this.floats = []; this.notes = []; this.petals = []; this.lit = {};
+    this.decals = []; this.parts = []; this.floats = []; this.notes = []; this.petals = []; this.ripples = []; this.trail = []; this.lit = {};
     this.appear = { 0: -1e9, 1: -1e9 };
     this.shown = 1;
-    this.shCache.clear();
+    this.blkCache.clear(); this.shCache.clear();
     const b = this.run.course.get(0);
     this.pl = { x: b.x, z: b.z, y: this.top(b), rot: 0, tip: 0, alpha: 1, wob0: -1e9, wobDir: 1 };
     this.anim = null;
     this.press = 0;
     this.pressRelease = null;
+    this.landDip = null;
     this.landedAt = performance.now();
     this.phase = 'ready';
     const n = this.run.course.get(1);
     this.cam.x = (b.x + n.x) / 2; this.cam.z = (b.z + n.z) / 2;
     this.stage = 0;
-    this.floorFrom = this.floorTo = this.look.floors[0];
-    this.floorT0 = -1e9;
+    this.floorTo = this.look.floors[0];
     this._emitFloor();
+    this._prepare(0); this._prepare(1); this._prepare(2);
   }
 
   start(seed, opts) { this.setup(seed, opts); }
@@ -154,42 +172,66 @@ export class Game {
   _emitFloor() { if (this.hooks.onFloor) this.hooks.onFloor(this.floorTo); }
   _snd(name, a) { if (!this.auto) Sound[name](a); }
 
-  // ---------- canvas ----------
+  // throw away every cached picture (after a resize, a look change, or once the fonts have loaded)
+  flush() {
+    this.blkCache.clear(); this.shCache.clear();
+    this.plSprite = null; this.plShadow = null; this.dots = null;
+    for (const d of this.decals || []) d.sp = null;
+    for (const f of this.floats || []) f.sp = null;
+  }
+
+  // ---------- canvas and floor ----------
   resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(this.quality, window.devicePixelRatio || 1);
     const w = this.cv.clientWidth || window.innerWidth, h = this.cv.clientHeight || window.innerHeight;
     this.dpr = dpr; this.W = w; this.H = h;
     this.cv.width = Math.round(w * dpr); this.cv.height = Math.round(h * dpr);
     this.S = Math.min(w, h * 0.6, 560) / 5.7;
-    this.shCache.clear(); this.plShadow = null;
-    this._makeOverlays();
+    this.flush();
+    this._floorLayer();
   }
 
-  // floor light (drawn under the objects) and paper grain (drawn over everything)
-  _makeOverlays() {
-    const L = this.look;
-    const w = Math.max(2, Math.round(this.W / 2)), h = Math.max(2, Math.round(this.H / 2));
-    this.floorLight = null;
-    if (L.light) {
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const g = c.getContext('2d');
-      const r = Math.hypot(w, h) * 0.62;
-      const gr = g.createRadialGradient(w / 2, h * 0.46, r * 0.08, w / 2, h * 0.46, r);
-      gr.addColorStop(0, `rgba(255,255,255,${0.2 * L.light})`);
-      gr.addColorStop(0.5, 'rgba(255,255,255,0)');
-      gr.addColorStop(1, `rgba(40,16,70,${0.15 * L.light})`);
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      this.floorLight = c;
+  // One floor tile pattern: big mosaic tiles, every other one a shade lighter,
+  // with a small dark stud where four meet. It repeats, so it only needs drawing once.
+  _floorTile(S, d) {
+    const T = 2.4, L = this.look.tile;
+    const pw = Math.round(2 * T * C * S), ph = Math.round(T * S);
+    const cv = newCanvas(pw * d, ph * d), g = cv.getContext('2d');
+    g.scale(cv.width / pw, cv.height / ph);
+    g.fillStyle = L.check;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(pw, 0); g.lineTo(pw / 2, ph / 2); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(0, ph); g.lineTo(pw, ph); g.lineTo(pw / 2, ph / 2); g.closePath(); g.fill();
+    g.strokeStyle = L.joint; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(pw, ph); g.moveTo(pw, 0); g.lineTo(0, ph); g.stroke();
+    g.fillStyle = L.stud;
+    const sx = pw * 0.07, sy = ph * 0.07;
+    for (const [x, y] of [[0, 0], [pw, 0], [0, ph], [pw, ph], [pw / 2, ph / 2]]) {
+      g.beginPath(); g.moveTo(x, y - sy); g.lineTo(x + sx, y); g.lineTo(x, y + sy); g.lineTo(x - sx, y); g.closePath(); g.fill();
     }
-    const n = document.createElement('canvas'); n.width = n.height = 128;
-    const ng = n.getContext('2d'), img = ng.createImageData(128, 128), d = img.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const v = Math.random() < 0.5 ? 0 : 255;
-      d[i] = d[i + 1] = d[i + 2] = v;
-      d[i + 3] = Math.random() * (L.soft ? 9 : 20);
-    }
-    ng.putImageData(img, 0, 0);
-    this.grain = this.cv.getContext('2d').createPattern(n, 'repeat');
+    return { cv, pw, ph, T };
+  }
+
+  // The floor is a CSS layer behind the canvas. The phone's compositor slides it, which costs almost nothing.
+  _floorLayer() {
+    const el = this.floorEl;
+    if (!el) return;
+    const t = this.tile = this._floorTile(this.S, Math.min(2, this.dpr));
+    el.style.backgroundImage = `url(${t.cv.toDataURL('image/png')})`;
+    el.style.backgroundSize = `${t.pw}px ${t.ph}px`;
+    el.style.left = -t.pw + 'px'; el.style.top = -t.ph + 'px';
+    el.style.width = `calc(100% + ${t.pw * 2}px)`; el.style.height = `calc(100% + ${t.ph * 2}px)`;
+    this.floorPos = '';
+  }
+
+  _moveFloor() {
+    const el = this.floorEl, t = this.tile;
+    if (!el || !t) return;
+    const kx = t.pw / (2 * t.T), ky = t.ph / (2 * t.T);
+    let x = (this.W / 2 - (this.cam.x - this.cam.z) * kx) % t.pw, y = (this.H * this.cy + (this.cam.x + this.cam.z) * ky) % t.ph;
+    if (x < 0) x += t.pw;
+    if (y < 0) y += t.ph;
+    const key = x.toFixed(1) + 'px,' + y.toFixed(1) + 'px';
+    if (key !== this.floorPos) { this.floorPos = key; el.style.transform = `translate3d(${key},0)`; }
   }
 
   P(x, z, y) {
@@ -258,6 +300,7 @@ export class Game {
     };
     this.pressRelease = { t0: performance.now(), amount: this.press, idx: from.i };
     this.press = 0;
+    this.trail = [];
     this.phase = 'jumping';
   }
 
@@ -270,14 +313,14 @@ export class Game {
 
   _float(x, z, y, text, big) {
     if (this.auto) return;
-    this.floats.push({ x, z, y, text, big, t0: performance.now() });
+    this.floats.push({ x, z, y, text, big, t0: performance.now(), sp: null });
   }
 
   _buzz(p) { if (!this.auto && this.vibrate && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} }
 
   _landed(a) {
     const res = a.res, now = performance.now();
-    const pl = this.pl;
+    const pl = this.pl, run = this.run;
     pl.x = a.x1; pl.z = a.z1; pl.y = a.y1; pl.rot = 0;
     if (res.outcome === 'fall') {
       this._snd('fall');
@@ -288,38 +331,46 @@ export class Game {
     }
     const b = res.outcome === 'land' ? res.target : res.from;
     this._snd('land', b.kind);
-    this._dust(a.x1, a.z1, a.y1, res.perfect ? 9 : 6);
-    pl.wob0 = now; pl.wobDir = a.flip; // the roly-poly wobble
+    this.landDip = { idx: b.i, t0: now }; // the object gives a little under the doll
+    pl.wob0 = now; pl.wobDir = a.flip;    // and the doll wobbles like a roly-poly
     if (res.outcome === 'land') {
       if (res.perfect) {
         this._snd('perfect', res.streak);
         this._buzz([0, 25, 40, 25]);
         // signature: a rangoli blooms on the floor around the object
         const reach = (b.shape === 'sq' ? b.half * 1.42 : b.half) + 0.4;
-        this.decals.push({ x: b.x, z: b.z, r0: b.half * 0.7, r1: reach, t0: now, streak: res.streak, rot: (b.i * 0.7) % 0.39 });
-        if (this.decals.length > 16) this.decals.shift();
+        this.decals.push({ x: b.x, z: b.z, r0: b.half * 0.7, r1: reach, t0: now, streak: res.streak, rot: (b.i * 0.7) % 0.39, sp: null });
+        if (this.decals.length > (this.lite ? 6 : 10)) this.decals.shift();
+        this.ripples.push({ x: b.x, z: b.z, r: reach, t0: now });
+        this._burst(a.x1, a.z1, a.y1);
         this._float(a.x1, a.z1, a.y1 + 1.3, res.streak > 1 ? `Perfect x${res.streak}  +${res.gained}` : `Perfect  +${res.gained}`, true);
       } else {
         this._buzz(12);
+        this._dust(a.x1, a.z1, a.y1, 6);
         this._float(a.x1, a.z1, a.y1 + 1.3, '+1', false);
       }
-      this.shown = this.run.idx + 1;
-      this.run.course.get(this.shown);
-      this.appear[this.shown] = now + 110;
-      const f = this.look.floors, st = Math.floor(this.run.idx / 10);
-      if (st !== this.stage) {
-        this.stage = st;
-        this.floorFrom = this.floorNow || this.floorTo;
-        this.floorTo = f[st % f.length];
-        this.floorT0 = now;
-        this._emitFloor();
-      }
-      if (!this.auto && this.hooks.onScore) this.hooks.onScore(this.run.score, res);
+      this.shown = run.idx + 1;
+      run.course.get(this.shown);
+      this.appear[this.shown] = now + 40;
+      // draw the one after that now, while little is moving, so the next landing has nothing to wait for
+      const ahead = run.idx + 2;
+      setTimeout(() => { if (this.run === run) this._prepare(ahead); }, 380);
+      for (const k of this.blkCache.keys()) if (parseInt(k, 10) < run.idx - 8) this.blkCache.delete(k);
+      for (const k of this.shCache.keys()) if (k < run.idx - 8) this.shCache.delete(k);
+      const f = this.look.floors, st = Math.floor(run.idx / 10);
+      if (st !== this.stage) { this.stage = st; this.floorTo = f[st % f.length]; this._emitFloor(); }
+      if (!this.auto && this.hooks.onScore) this.hooks.onScore(run.score, res);
       if (!this.auto && this.hooks.onSpecial) this.hooks.onSpecial(!!b.bonus);
     }
     this.landedAt = now;
     this.anim = null;
     this.phase = 'ready';
+  }
+
+  _prepare(i) {
+    const b = this.run.course.get(i);
+    this._blockSprite(b);
+    this._shadowSprite(b);
   }
 
   _dust(x, z, y, n) {
@@ -329,7 +380,15 @@ export class Game {
     }
   }
 
-  // marigold petals for a new best
+  // a puff of marigold petals for a perfect landing
+  _burst(x, z, y) {
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * TAU + Math.random() * 0.5, sp = 1.5 + Math.random() * 1.1;
+      this.parts.push({ x, z, y, vx: Math.cos(ang) * sp, vz: Math.sin(ang) * sp, t0: performance.now(), life: 520 + Math.random() * 260, r: 0.07 + Math.random() * 0.04, c: PETAL[i % PETAL.length], rot: Math.random() * TAU, up: 0.5 + Math.random() * 0.5 });
+    }
+  }
+
+  // marigold petals from the sky for a new best
   celebrate() {
     const now = performance.now();
     for (let i = 0; i < 54; i++) {
@@ -344,8 +403,17 @@ export class Game {
 
   // ---------- per frame ----------
   frame(now) {
-    const dt = Math.min(50, now - this.last); this.last = now;
+    const raw = now - this.last;
+    const dt = Math.min(50, raw); this.last = now;
     const run = this.run;
+
+    // Watch the frame times. If they stay slow, draw fewer pixels (most people never notice the difference).
+    if (raw < 250) {
+      this.ft += (raw - this.ft) * 0.08;
+      this.slowMs = this.ft > 25 ? this.slowMs + raw : Math.max(0, this.slowMs - raw * 2);
+      if (this.slowMs > 2500) this._easeOff();
+    }
+
     if (this.auto) this._autoplay(now);
 
     if (this.phase === 'charging') {
@@ -368,6 +436,8 @@ export class Game {
         pl.z = a.z0 + (a.z1 - a.z0) * t;
         pl.y = a.y0 + (a.y1 - a.y0) * t + 4 * a.peak * t * (1 - t);
         pl.rot = TAU * ease(t) * a.flip;
+        this.trail.push({ x: pl.x, z: pl.z, y: pl.y + 0.4, t: now });
+        if (this.trail.length > 14) this.trail.shift();
         if (t >= 1) this._landed(a);
       } else if (a.kind === 'tip') {
         pl.tip = ease(t) * 1.45 * a.dir;
@@ -390,7 +460,16 @@ export class Game {
     this.cam.z += ((cur.z + nxt.z) / 2 - this.cam.z) * k;
     this.cy += ((this.auto ? this.idleCy : this.phase === 'dead' ? 0.3 : 0.58) - this.cy) * k;
 
+    this._moveFloor();
     this.draw(now);
+  }
+
+  _easeOff() {
+    this.slowMs = 0; this.ft = 16;
+    if (this.dpr > 1) { this.quality = Math.max(1, this.dpr - 0.5); this.resize(); }
+    else if (!this.lite) this.lite = true;
+    else return;
+    if (this.hooks.onQuality) this.hooks.onQuality(this.quality, this.lite);
   }
 
   result() {
@@ -398,17 +477,30 @@ export class Game {
     return { score: r.score, perfects: r.perfects, jumps: r.jumps, continues: r.continues, steady: this.steadyRun, events: this.events.slice(), mode: this.mode, seed: r.course.seed };
   }
 
+  // how squashed an object is right now: 1 = normal height
+  _squash(i, now) {
+    let s = 0;
+    if (i === this.run.idx && this.phase === 'charging') s = this.press;
+    const pr = this.pressRelease;
+    if (pr && pr.idx === i && this.phase !== 'charging') {
+      const t = (now - pr.t0) / 300;
+      if (t >= 1) this.pressRelease = null; else s += pr.amount * Math.cos(t * Math.PI * 2.5) * (1 - t);
+    }
+    const dip = this.landDip;
+    if (dip && dip.idx === i) {
+      const t = (now - dip.t0) / 240;
+      if (t >= 1) this.landDip = null; else s += 0.42 * Math.sin(Math.PI * t) * (1 - t * 0.5);
+    }
+    return 1 - 0.2 * s;
+  }
+
   // ---------- drawing ----------
   draw(now) {
     const g = this.ctx, d = this.dpr;
     g.setTransform(d, 0, 0, d, 0, 0);
-    const ft = clamp01((now - this.floorT0) / 1400);
-    this.floorNow = ft >= 1 ? this.floorTo : mix(this.floorFrom, this.floorTo, ease(ft));
-    g.fillStyle = this.floorNow;
-    g.fillRect(0, 0, this.W, this.H);
-    if (this.floorLight) g.drawImage(this.floorLight, 0, 0, this.W, this.H);
-    this._floorLines();
+    g.clearRect(0, 0, this.W, this.H);
     this._decals(now);
+    this._ripples(now);
 
     const run = this.run;
     const lo = Math.max(0, run.idx - 7), hi = this.shown;
@@ -417,24 +509,14 @@ export class Game {
       const b = run.course.get(i);
       const at = this.appear[i] === undefined ? -1e9 : this.appear[i];
       if (now < at) continue;
-      const tA = clamp01((now - at) / 340);
-      list.push({ b, drop: (1 - ease(tA)) * 1.7, key: b.x + b.z });
+      const tA = clamp01((now - at) / 260);
+      list.push({ b, drop: (1 - ease(tA)) * 1.5, key: b.x + b.z, f: this._squash(i, now) });
     }
-    // the object under the doll squashes while charging and springs back after
-    let squashIdx = run.idx, squash = this.phase === 'charging' ? this.press : 0;
-    const pr = this.pressRelease;
-    if (pr && this.phase !== 'charging') {
-      const t = clamp01((now - pr.t0) / 300);
-      squash = pr.amount * Math.cos(t * Math.PI * 2.5) * (1 - t);
-      squashIdx = pr.idx;
-      if (t >= 1) this.pressRelease = null;
-    }
-
-    for (const it of list) this._shadow(it.b, it.drop);
     const curB = run.course.get(run.idx);
     if (curB.bonus && !run.bonusTaken[curB.i] && this.phase === 'ready' && !this.auto) {
       this._waitRing(curB, clamp01((now - this.landedAt) / CFG.bonusWait));
     }
+    for (const it of list) this._shadow(it.b, it.drop);
 
     const pl = this.pl;
     let pKey = pl.x + pl.z, under = null;
@@ -445,44 +527,80 @@ export class Game {
     let drawnP = false;
     const drawP = () => {
       drawnP = true;
-      const surf = under ? this.top(under.b) * (under.b.i === squashIdx ? 1 - 0.2 * squash : 1) : 0;
-      if (pl.alpha > 0.5) this._playerShadow(pl, surf);
+      const surf = under ? this.top(under.b) * under.f : 0;
       const grounded = this.phase === 'charging' || this.phase === 'ready';
+      if (pl.alpha > 0.5) this._playerShadow(pl, surf);
+      if (this.phase === 'charging') this._chargeRing(pl, surf);
       const wt = now - pl.wob0;
       const wob = wt < 1100 ? 0.2 * Math.exp(-wt / 260) * Math.sin(wt / 52) * pl.wobDir : 0;
       this._player(pl.x, pl.z, grounded ? surf : pl.y, this.phase === 'charging' ? this.press : 0, pl.rot, pl.tip + wob, pl.alpha, now);
     };
     for (const it of list) {
       if (!drawnP && it.key < pKey) drawP();
-      const sq = it.b.i === squashIdx ? 1 - 0.2 * squash : 1;
-      this._block(it.b, this.top(it.b) * sq, it.drop, now);
+      if (it.f > 0.9995) {
+        const [px, py] = this.P(it.b.x, it.b.z, it.drop);
+        this._blit(this._blockSprite(it.b), px, py);
+      } else {
+        this._block(it.b, this.top(it.b) * it.f, it.drop, 0); // only the one being squashed is drawn the long way
+      }
     }
     if (!drawnP) drawP();
 
+    this._trail(now);
     this._particles(now);
     this._notes(now);
     this._floats(now);
     this._petals(now);
-
-    g.save();
-    g.fillStyle = this.grain;
-    g.fillRect(0, 0, this.W, this.H);
-    g.restore();
   }
 
-  _floorLines() {
-    const g = this.ctx;
-    g.strokeStyle = this.look.joint; g.lineWidth = 1.5;
-    const step = 3, R = 15;
-    const cx = Math.round(this.cam.x / step) * step, cz = Math.round(this.cam.z / step) * step;
-    g.beginPath();
-    for (let i = -R; i <= R; i += step) {
-      let [x1, y1] = this.P(cx + i, cz - R, 0), [x2, y2] = this.P(cx + i, cz + R, 0);
-      g.moveTo(x1, y1); g.lineTo(x2, y2);
-      [x1, y1] = this.P(cx - R, cz + i, 0); [x2, y2] = this.P(cx + R, cz + i, 0);
-      g.moveTo(x1, y1); g.lineTo(x2, y2);
-    }
-    g.stroke();
+  // ----- sprites: draw once, stamp many times -----
+  // w, h in CSS pixels; (ax, ay) is where world point (wx, wz, 0) sits inside the picture
+  _sprite(w, h, ax, ay, wx, wz, paint) {
+    const d = this.dpr, cv = newCanvas(w * d, h * d);
+    const keep = { ctx: this.ctx, W: this.W, H: this.H, cam: this.cam, cy: this.cy };
+    this.ctx = cv.getContext('2d'); this.W = ax * 2; this.H = h; this.cy = ay / h; this.cam = { x: wx, z: wz };
+    this._reset();
+    try { paint(); } finally { Object.assign(this, keep); }
+    return { cv, ax, ay };
+  }
+
+  // stamp a sprite with its anchor at (px, py), snapped to whole device pixels so it stays sharp
+  _blit(sp, px, py) {
+    const d = this.dpr;
+    this.ctx.drawImage(sp.cv, Math.round((px - sp.ax) * d) / d, Math.round((py - sp.ay) * d) / d, sp.cv.width / d, sp.cv.height / d);
+  }
+
+  _blockSprite(b) {
+    const key = b.i + (this.lit[b.i] ? 'L' : '');
+    let s = this.blkCache.get(key);
+    if (s) return s;
+    const S = this.S, a = b.half, h = this.top(b);
+    const extra = b.kind === 'radio' ? 0.8 : b.kind === 'thali' ? 0.44 : 0.03; // antenna, flame
+    const hw = Math.ceil(1.74 * a * S) + 4, up = Math.ceil((a + h + extra) * S) + 4, down = Math.ceil(a * S) + 5;
+    s = this._sprite(hw * 2, up + down, hw, up, b.x, b.z, () => this._block(b, h, 0, 0));
+    this.blkCache.set(key, s);
+    return s;
+  }
+
+  _decalSprite(dc) {
+    const S = this.S, R = dc.r1 + 0.28;
+    const hw = Math.ceil(1.2247 * R * S) + 3, hh = Math.ceil(0.7071 * R * S) + 3;
+    return this._sprite(hw * 2, hh * 2, hw, hh, dc.x, dc.z, () => { this._plane(dc.x, dc.z, 0); this._rangoli(dc); this._reset(); });
+  }
+
+  _floatSprite(f) {
+    const L = this.look, d = this.dpr, size = f.big ? 27 : 22;
+    const font = `${L.weight} ${size}px ${L.font}, system-ui, sans-serif`;
+    const m = this.ctx;
+    m.save(); m.font = font; const tw = Math.ceil(m.measureText(f.text).width); m.restore();
+    const w = tw + 14, h = size + 16;
+    const cv = newCanvas(w * d, h * d), g = cv.getContext('2d');
+    g.setTransform(d, 0, 0, d, 0, 0);
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    if (f.big) { g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,0.92)'; g.strokeText(f.text, w / 2, h / 2); }
+    g.fillStyle = L.ink;
+    g.fillText(f.text, w / 2, h / 2);
+    return { cv, w, h };
   }
 
   // draw flat on a horizontal surface, in world units (u = +x, v = -z)
@@ -501,16 +619,12 @@ export class Game {
   _reset() { const d = this.dpr; this.ctx.setTransform(d, 0, 0, d, 0, 0); }
 
   // ----- rangoli: grows richer as the perfect streak grows -----
-  _rangoli(dc, now) {
+  _rangoli(dc) {
     const g = this.ctx, L = this.look;
-    const p = clamp01((now - dc.t0) / 520), k = 0.55 + 0.45 * ease(p);
-    const age = clamp01((now - dc.t0 - 700) / 1500);
     const r0 = dc.r0, r1 = dc.r1, rm = (r0 + r1) / 2, wd = rm * 0.6;
     const tier = dc.streak >= 6 ? 3 : dc.streak >= 3 ? 2 : 1;
     g.save();
     g.rotate(dc.rot);
-    g.scale(k, k);
-    g.globalAlpha = Math.min(1, p * 2.2) * (1 - 0.22 * age);
     g.lineWidth = 0.05; g.lineJoin = 'round'; g.strokeStyle = L.kolam;
     for (let i = 0; i < 8; i++) {
       g.save();
@@ -536,11 +650,36 @@ export class Game {
   }
 
   _decals(now) {
-    for (const dc of this.decals) { this._plane(dc.x, dc.z, 0); this._rangoli(dc, now); }
+    const g = this.ctx, d = this.dpr;
+    for (const dc of this.decals) {
+      if (!dc.sp) dc.sp = this._decalSprite(dc);
+      const p = clamp01((now - dc.t0) / 480), k = 0.55 + 0.45 * ease(p);
+      const age = clamp01((now - dc.t0 - 700) / 1500);
+      const [px, py] = this.P(dc.x, dc.z, 0), sp = dc.sp;
+      g.globalAlpha = Math.min(1, p * 2.4) * (1 - 0.22 * age);
+      if (p >= 1) this._blit(sp, px, py);
+      else g.drawImage(sp.cv, px - sp.ax * k, py - sp.ay * k, sp.cv.width / d * k, sp.cv.height / d * k);
+    }
+    g.globalAlpha = 1;
+  }
+
+  // a ring racing outward on the floor after a perfect landing
+  _ripples(now) {
+    if (!this.ripples.length) return;
+    const g = this.ctx;
+    this.ripples = this.ripples.filter((r) => now - r.t0 < 520);
+    for (const r of this.ripples) {
+      const t = (now - r.t0) / 520;
+      this._plane(r.x, r.z, 0);
+      g.globalAlpha = (1 - t) * 0.8;
+      g.strokeStyle = this.look.kolam; g.lineWidth = 0.09 * (1 - t) + 0.02;
+      g.beginPath(); g.arc(0, 0, r.r * (0.7 + 0.9 * ease(t)), 0, TAU); g.stroke();
+    }
+    g.globalAlpha = 1;
     this._reset();
   }
 
-  // ----- shadows: one small picture per object, made once and reused -----
+  // ----- shadows -----
   _hull(g, b, lu, lv) {
     const a = b.half;
     g.beginPath();
@@ -556,44 +695,38 @@ export class Game {
 
   _dots() {
     if (this.dots) return this.dots;
-    const c = document.createElement('canvas'), d = this.dpr; c.width = c.height = Math.round(7 * d);
-    const g = c.getContext('2d');
+    const d = this.dpr, c = newCanvas(Math.round(7 * d), Math.round(7 * d)), g = c.getContext('2d');
     g.fillStyle = this.look.shadow;
     g.beginPath(); g.arc(c.width / 2, c.height / 2, 2.1 * d, 0, TAU); g.fill();
     return (this.dots = c);
   }
 
+  // Soft shadows are drawn at a third of the size and stretched back up:
+  // the stretch does the blurring for free, and the picture is nine times smaller.
   _shadowSprite(b) {
     let s = this.shCache.get(b.i);
     if (s) return s;
     const L = this.look, S = this.S, d = this.dpr, h = this.top(b);
     const len = 0.2 + h * 0.95, lu = 0.12 * len, lv = 0.99 * len;
-    const blur = L.soft ? 0.1 * S : 0;
-    const half = Math.ceil((b.half * 1.45 + len) * 1.25 * S + blur * 3 + 4);
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = Math.ceil(half * 2 * d);
-    const g = cv.getContext('2d');
+    const half = Math.ceil((b.half * 1.45 + len) * 1.25 * S + (L.soft ? 0.36 * S : 0) + 4);
+    const k = L.soft ? Math.min(1, d * 0.34) : d; // sprite pixels per CSS pixel
+    const cv = newCanvas(half * 2 * k, half * 2 * k), g = cv.getContext('2d');
     const off = L.soft ? cv.width * 2 : 0;
-    g.setTransform(d * C * S, -d * 0.5 * S, d * C * S, d * 0.5 * S, d * half - off, d * half);
+    g.setTransform(k * C * S, -k * 0.5 * S, k * C * S, k * 0.5 * S, cv.width / 2 - off, cv.height / 2);
     this._hull(g, b, lu, lv);
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (L.soft) {
-      g.shadowColor = L.shadow; g.shadowBlur = blur * d; g.shadowOffsetX = off;
-      g.fillStyle = '#000';
-    } else {
-      g.fillStyle = g.createPattern(this._dots(), 'repeat');
-    }
-    g.fill('nonzero');
+    if (L.soft) { g.shadowColor = L.shadow; g.shadowBlur = 0.085 * S * k; g.shadowOffsetX = off; g.fillStyle = '#000'; }
+    else g.fillStyle = g.createPattern(this._dots(), 'repeat');
+    g.fill();
     s = { cv, half };
     this.shCache.set(b.i, s);
-    if (this.shCache.size > 40) this.shCache.delete(this.shCache.keys().next().value);
     return s;
   }
 
   _shadow(b, drop) {
     const g = this.ctx, s = this._shadowSprite(b);
     const [px, py] = this.P(b.x, b.z, 0);
-    g.globalAlpha = Math.max(0, 1 - drop / 1.5);
+    if (drop > 0.01) g.globalAlpha = Math.max(0, 1 - drop / 1.4);
     g.drawImage(s.cv, px - s.half, py - s.half, s.half * 2, s.half * 2);
     g.globalAlpha = 1;
   }
@@ -601,14 +734,13 @@ export class Game {
   _playerShadow(pl, surf) {
     const g = this.ctx, S = this.S, d = this.dpr;
     if (!this.plShadow) {
-      const half = Math.ceil(0.6 * S), cv = document.createElement('canvas');
-      cv.width = cv.height = Math.ceil(half * 2 * d);
-      const c = cv.getContext('2d'), off = cv.width * 2;
-      c.setTransform(d * C * S, -d * 0.5 * S, d * C * S, d * 0.5 * S, d * half - off, d * half);
+      const half = Math.ceil(0.6 * S), k = this.look.soft ? Math.min(1, d * 0.5) : d;
+      const cv = newCanvas(half * 2 * k, half * 2 * k), c = cv.getContext('2d'), off = cv.width * 2;
+      c.setTransform(k * C * S, -k * 0.5 * S, k * C * S, k * 0.5 * S, cv.width / 2 - off, cv.height / 2);
       c.beginPath(); c.arc(0.03, 0.09, 0.26, 0, TAU);
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.shadowColor = this.look.soft ? 'rgba(30,14,50,0.42)' : 'rgba(27,23,20,0.55)';
-      c.shadowBlur = (this.look.soft ? 0.07 : 0.004) * S * d; c.shadowOffsetX = off;
+      c.shadowBlur = (this.look.soft ? 0.07 : 0.004) * S * k; c.shadowOffsetX = off;
       c.fill();
       this.plShadow = { cv, half };
     }
@@ -923,17 +1055,37 @@ export class Game {
     this._reset();
   }
 
+  // a ring that swells under the doll while you hold: bigger ring, longer jump
+  _chargeRing(pl, surf) {
+    const g = this.ctx, p = this.press;
+    this._plane(pl.x, pl.z, surf);
+    g.globalAlpha = 0.9 - p * 0.35;
+    g.strokeStyle = this.look.outline ? this.look.ink : '#ffffff';
+    g.lineWidth = 0.05;
+    g.beginPath(); g.arc(0, 0, 0.26 + p * 0.5, 0, TAU); g.stroke();
+    g.globalAlpha = 1;
+    this._reset();
+  }
+
+  // dots hanging in the air behind a jump
+  _trail(now) {
+    if (!this.trail.length) return;
+    const g = this.ctx, S = this.S;
+    this.trail = this.trail.filter((p) => now - p.t < 260);
+    g.fillStyle = this.look.outline ? this.look.ink : '#ffffff';
+    for (const p of this.trail) {
+      const t = (now - p.t) / 260;
+      const [sx, sy] = this.P(p.x, p.z, p.y);
+      g.globalAlpha = (1 - t) * 0.55;
+      g.beginPath(); g.arc(sx, sy, S * 0.06 * (1 - t * 0.6), 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
   // ----- the hopper: a Thanjavur-style roly-poly doll -----
-  _player(x, z, y, press, rot, tilt, alpha, now) {
-    const g = this.ctx, u = this.S * 1.22, L = this.look;
-    const [px, py] = this.P(x, z, y);
-    const breathe = this.phase === 'ready' ? Math.sin(now / 420) * 0.012 : 0;
-    g.save();
-    g.translate(px, py);
-    if (alpha < 1) g.globalAlpha = alpha;
-    if (tilt) g.rotate(tilt);
-    if (rot) { g.translate(0, -0.42 * u); g.rotate(rot); g.translate(0, 0.42 * u); }
-    g.scale(1 + 0.16 * press, 1 - 0.3 * press + breathe);
+  // drawn standing at (0, 0), u = its size in pixels
+  _doll(g, u) {
+    const L = this.look;
     const body = () => {
       g.beginPath();
       g.moveTo(-0.2 * u, -0.16 * u);
@@ -983,17 +1135,51 @@ export class Game {
     g.fillStyle = '#d62f3a'; g.beginPath(); g.arc(0, hy - 0.046 * u, 0.014 * u, 0, TAU); g.fill();
     g.strokeStyle = '#8a3b2a'; g.lineWidth = Math.max(1, 0.014 * u); g.lineCap = 'round';
     g.beginPath(); g.arc(0, hy + 0.04 * u, 0.04 * u, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
+  }
+
+  _playerSprite() {
+    if (this.plSprite) return this.plSprite;
+    const u = this.S * DOLL, d = this.dpr;
+    const w = Math.ceil(0.5 * u) + 8, ay = Math.ceil(0.96 * u) + 4, h = ay + Math.ceil(0.06 * u) + 4;
+    const cv = newCanvas(w * d, h * d), g = cv.getContext('2d');
+    g.setTransform(d, 0, 0, d, d * w / 2, d * ay);
+    this._doll(g, u);
+    return (this.plSprite = { cv, ax: w / 2, ay });
+  }
+
+  _player(x, z, y, press, rot, tilt, alpha, now) {
+    const g = this.ctx, u = this.S * DOLL, d = this.dpr, sp = this._playerSprite();
+    const [px, py] = this.P(x, z, y);
+    const breathe = this.phase === 'ready' ? Math.sin(now / 420) * 0.012 : 0;
+    g.save();
+    g.translate(px, py);
+    if (alpha < 1) g.globalAlpha = alpha;
+    if (tilt) g.rotate(tilt);
+    if (rot) { g.translate(0, -0.42 * u); g.rotate(rot); g.translate(0, 0.42 * u); }
+    g.scale(1 + 0.16 * press, 1 - 0.3 * press + breathe);
+    g.drawImage(sp.cv, -sp.ax, -sp.ay, sp.cv.width / d, sp.cv.height / d);
     g.restore();
   }
 
   _particles(now) {
-    const g = this.ctx;
+    if (!this.parts.length) return;
+    const g = this.ctx, S = this.S;
     this.parts = this.parts.filter((p) => now - p.t0 < p.life);
     for (const p of this.parts) {
-      const t = (now - p.t0) / p.life;
-      const [sx, sy] = this.P(p.x + p.vx * ease(t) * 0.5, p.z + p.vz * ease(t) * 0.5, p.y + t * 0.16);
-      g.fillStyle = 'rgba(255,255,255,' + (0.9 * (1 - t)).toFixed(3) + ')';
-      g.beginPath(); g.arc(sx, sy, p.r * this.S * (1 + t), 0, TAU); g.fill();
+      const t = (now - p.t0) / p.life, e = ease(t);
+      if (p.c) { // marigold petal: flies out, lifts, settles
+        const [sx, sy] = this.P(p.x + p.vx * e * 0.55, p.z + p.vz * e * 0.55, p.y + Math.sin(Math.PI * t) * p.up);
+        g.save();
+        g.translate(sx, sy); g.rotate(p.rot + t * 5);
+        g.globalAlpha = t < 0.7 ? 1 : (1 - t) / 0.3;
+        g.fillStyle = p.c;
+        g.beginPath(); g.ellipse(0, 0, p.r * S, p.r * S * 0.55, 0, 0, TAU); g.fill();
+        g.restore();
+      } else {
+        const [sx, sy] = this.P(p.x + p.vx * e * 0.5, p.z + p.vz * e * 0.5, p.y + t * 0.16);
+        g.fillStyle = 'rgba(255,255,255,' + (0.9 * (1 - t)).toFixed(3) + ')';
+        g.beginPath(); g.arc(sx, sy, p.r * S * (1 + t), 0, TAU); g.fill();
+      }
     }
   }
 
@@ -1004,6 +1190,7 @@ export class Game {
       const b = this.notesFrom;
       this.notes.push({ x: b.x + (Math.random() - 0.5) * 0.4, z: b.z, y: this.top(b) + 0.5, t0: now, dx: (Math.random() - 0.5) * 34 });
     }
+    if (!this.notes.length) return;
     this.notes = this.notes.filter((n) => now - n.t0 < 1400);
     for (const n of this.notes) {
       const t = (now - n.t0) / 1400;
@@ -1019,23 +1206,20 @@ export class Game {
   }
 
   _floats(now) {
-    const g = this.ctx, L = this.look;
+    if (!this.floats.length) return;
+    const g = this.ctx, d = this.dpr;
     this.floats = this.floats.filter((f) => now - f.t0 < 1150);
     for (const f of this.floats) {
-      const t = (now - f.t0) / 1150;
+      if (!f.sp) f.sp = this._floatSprite(f);
+      const t = (now - f.t0) / 1150, sp = f.sp;
       const [sx, sy] = this.P(f.x, f.z, f.y + ease(t) * 0.45);
       const pop = t < 0.12 ? 0.7 + 0.3 * (t / 0.12) : 1;
+      const x = Math.max(sp.w / 2 + 6, Math.min(this.W - sp.w / 2 - 6, sx));
       g.globalAlpha = t < 0.72 ? 1 : 1 - (t - 0.72) / 0.28;
-      g.font = `${L.weight} ${Math.round((f.big ? 27 : 22) * pop)}px ${L.font}, system-ui, sans-serif`;
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      const w = g.measureText(f.text).width;
-      const x = Math.max(w / 2 + 12, Math.min(this.W - w / 2 - 12, sx));
-      g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,0.9)';
-      if (f.big) g.strokeText(f.text, x, sy);
-      g.fillStyle = L.ink;
-      g.fillText(f.text, x, sy);
-      g.globalAlpha = 1;
+      if (pop === 1) g.drawImage(sp.cv, Math.round((x - sp.w / 2) * d) / d, Math.round((sy - sp.h / 2) * d) / d, sp.cv.width / d, sp.cv.height / d);
+      else g.drawImage(sp.cv, x - sp.w / 2 * pop, sy - sp.h / 2 * pop, sp.cv.width / d * pop, sp.cv.height / d * pop);
     }
+    g.globalAlpha = 1;
   }
 
   _petals(now) {
@@ -1056,27 +1240,36 @@ export class Game {
 
   // a still of the last landing, for the share card
   drawCardScene(ctx, w, h) {
-    const keep = { ctx: this.ctx, W: this.W, H: this.H, S: this.S, dpr: this.dpr, cam: { ...this.cam }, phase: this.phase, cy: this.cy, shCache: this.shCache, plShadow: this.plShadow, dots: this.dots };
-    Object.assign(this, { ctx, W: w, H: h, dpr: 1, S: w / 5.2, phase: 'card', cy: 0.6, shCache: new Map(), plShadow: null, dots: null });
-    const course = this.run.course, i1 = Math.max(1, this.run.idx);
-    const prev = course.get(i1 - 1), b = course.get(i1), next = course.get(i1 + 1);
-    this.cam = { x: b.x * 0.6 + next.x * 0.2 + prev.x * 0.2, z: b.z * 0.6 + next.z * 0.2 + prev.z * 0.2 };
-    const now = performance.now();
-    ctx.save();
-    ctx.fillStyle = this.floorTo; ctx.fillRect(0, 0, w, h);
-    this._floorLines();
-    const reach = (b.shape === 'sq' ? b.half * 1.42 : b.half) + 0.4;
-    this._plane(b.x, b.z, 0);
-    this._rangoli({ r0: b.half * 0.7, r1: reach, t0: -1e9, streak: 4, rot: 0.2 }, 0);
-    this._reset();
-    const list = [prev, b, next].sort((p, q) => (q.x + q.z) - (p.x + p.z));
-    for (const k of list) this._shadow(k, 0);
-    for (const k of list) {
-      this._block(k, this.top(k), 0, now);
-      if (k === b) { this._playerShadow({ x: b.x, z: b.z, y: this.top(b) }, this.top(b)); this._player(b.x, b.z, this.top(b), 0, 0, 0, 1, 0); }
+    const keep = { ctx: this.ctx, W: this.W, H: this.H, S: this.S, dpr: this.dpr, cam: this.cam, phase: this.phase, cy: this.cy, shCache: this.shCache, plShadow: this.plShadow, plSprite: this.plSprite, dots: this.dots };
+    Object.assign(this, { ctx, W: w, H: h, dpr: 1, S: w / 5.2, phase: 'card', cy: 0.6, shCache: new Map(), plShadow: null, plSprite: null, dots: null });
+    try {
+      const course = this.run.course, i1 = Math.max(1, this.run.idx);
+      const prev = course.get(i1 - 1), b = course.get(i1), next = course.get(i1 + 1);
+      this.cam = { x: b.x * 0.6 + next.x * 0.2 + prev.x * 0.2, z: b.z * 0.6 + next.z * 0.2 + prev.z * 0.2 };
+      ctx.save();
+      ctx.fillStyle = this.floorTo; ctx.fillRect(0, 0, w, h);
+      // the same tiled floor as in the game
+      const t = this._floorTile(this.S, 1), kx = t.pw / (2 * t.T), ky = t.ph / (2 * t.T);
+      let ox = (w / 2 - (this.cam.x - this.cam.z) * kx) % t.pw, oy = (h * this.cy + (this.cam.x + this.cam.z) * ky) % t.ph;
+      if (ox < 0) ox += t.pw;
+      if (oy < 0) oy += t.ph;
+      ctx.translate(ox - t.pw, oy - t.ph);
+      ctx.fillStyle = ctx.createPattern(t.cv, 'repeat');
+      ctx.fillRect(0, 0, w + t.pw * 2, h + t.ph * 2);
+      ctx.restore();
+      const reach = (b.shape === 'sq' ? b.half * 1.42 : b.half) + 0.4;
+      this._plane(b.x, b.z, 0);
+      this._rangoli({ r0: b.half * 0.7, r1: reach, streak: 4, rot: 0.2 });
+      this._reset();
+      const list = [prev, b, next].sort((p, q) => (q.x + q.z) - (p.x + p.z));
+      for (const k of list) this._shadow(k, 0);
+      for (const k of list) {
+        this._block(k, this.top(k), 0, 0);
+        if (k === b) { this._playerShadow({ x: b.x, z: b.z, y: this.top(b) }, this.top(b)); this._player(b.x, b.z, this.top(b), 0, 0, 0, 1, 0); }
+      }
+    } finally {
+      Object.assign(this, keep);
     }
-    ctx.restore();
-    Object.assign(this, keep);
     return this.floorTo;
   }
 }

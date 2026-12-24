@@ -35,7 +35,12 @@ export const Ads = {
     return this._placeholder('Rewarded ad', 'A short video ad plays here. Finish it and you keep going from the same spot.', true);
   },
 
-  gameOver() { this.overs++; },
+  // a game over is a calm moment: let the app fetch the next ads now, not while someone is mid-hop
+  gameOver() {
+    this.overs++;
+    const n = window.HHNative;
+    if (n && n.adsPrime) n.adsPrime();
+  },
 
   async maybeInterstitial() {
     if (this.overs === 0 || this.overs % 3 !== 0 || this._shownAt === this.overs) return;

@@ -81,18 +81,62 @@ function daily() {
 function courseNo(day) { return Math.max(1, Math.round((Date.parse(day) - Date.parse(LAUNCH_DAY)) / 86400e3) + 1); }
 function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
-function prevDay(day) { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
-function streak() {
-  const s = Store.get('streak', null);
-  if (!s) return { n: 0, today: false };
-  if (s.last === st.day) return { n: s.n, today: true };
-  if (s.last === prevDay(st.day)) return { n: s.n, today: false };
-  return { n: 0, today: false };
+
+// The days you played, by your own calendar. They feed the week strip and the streak.
+function localDay(back) {
+  const d = new Date(); d.setDate(d.getDate() - (back || 0));
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-function bumpStreak() {
-  const s = Store.get('streak', null);
-  if (s && s.last === st.day) return;
-  Store.set('streak', { last: st.day, n: s && s.last === prevDay(st.day) ? s.n + 1 : 1 });
+function playedDays() { return Store.get('days', []); }
+function markPlayed() {
+  const today = localDay(), days = playedDays();
+  if (!days.includes(today)) { days.push(today); Store.set('days', days.slice(-40)); }
+}
+function streak() {
+  const days = new Set(playedDays()), today = days.has(localDay());
+  let n = 0, k = today ? 0 : 1;
+  while (days.has(localDay(k))) { n++; k++; }
+  return { n, today };
+}
+
+// Medals, named after the metals in an Indian kitchen.
+const MEDALS = [
+  { at: 25, name: 'Iron', a: '#8d929b', b: '#565b64' },
+  { at: 75, name: 'Copper', a: '#eba476', b: '#b0602f' },
+  { at: 150, name: 'Brass', a: '#f4d46f', b: '#b98a1a' },
+  { at: 300, name: 'Silver', a: '#f3f6f9', b: '#a7b1bb' },
+  { at: 500, name: 'Gold', a: '#ffd84d', b: '#e0980f' },
+];
+function medalFor(score) { let m = null; for (const x of MEDALS) if (score >= x.at) m = x; return m; }
+function coin(m, size) {
+  const a = m ? m.a : '#efedea', b = m ? m.b : '#d3cfc8';
+  let petals = '';
+  for (let k = 0; k < 8; k++) petals += `<ellipse cx="24" cy="14.500" rx="3.200" ry="6.200" transform="rotate(${k * 45} 24 24)"/>`;
+  return `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="${b}"/><circle cx="24" cy="24" r="19" fill="${a}"/><g fill="${b}" opacity=".75">${petals}</g><circle cx="24" cy="24" r="4.500" fill="${a}"/></svg>`;
+}
+function showMedal(score) {
+  const m = medalFor(score), next = MEDALS[m ? MEDALS.indexOf(m) + 1 : 0];
+  $('medalCoin').innerHTML = coin(m, 40);
+  $('medalName').textContent = m ? m.name + ' medal' : 'No medal yet';
+  $('medalNext').textContent = next ? `${next.at - score} more for ${next.name}` : 'Top of the shelf';
+  const from = m ? m.at : 0, bar = $('medalBar');
+  bar.style.transition = 'none'; bar.style.width = '0%';
+  void bar.offsetWidth;
+  bar.style.transition = '';
+  bar.style.width = (next ? Math.max(3, Math.round((score - from) / (next.at - from) * 100)) : 100) + '%';
+}
+
+// small pictures used in the screens
+const RANGOLI_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#e8457e"><ellipse cx="12" cy="5.500" rx="2.600" ry="4.500"/><ellipse cx="12" cy="18.500" rx="2.600" ry="4.500"/><ellipse cx="5.500" cy="12" rx="4.500" ry="2.600"/><ellipse cx="18.500" cy="12" rx="4.500" ry="2.600"/></g><g fill="#f7b52e" transform="rotate(45 12 12)"><ellipse cx="12" cy="5.500" rx="2.600" ry="4.500"/><ellipse cx="12" cy="18.500" rx="2.600" ry="4.500"/><ellipse cx="5.500" cy="12" rx="4.500" ry="2.600"/><ellipse cx="18.500" cy="12" rx="4.500" ry="2.600"/></g><circle cx="12" cy="12" r="3" fill="#fff"/></svg>';
+const dollSvg = (id) => '<svg viewBox="-62 -266 124 284" aria-hidden="true"><defs><linearGradient id="dollRed' + id + '" x1="0" x2="1"><stop offset="0" stop-color="#ff7a63"/><stop offset=".4" stop-color="#f04a3a"/><stop offset="1" stop-color="#b52a20"/></linearGradient><clipPath id="dollBody' + id + '"><path d="M-56-45C-56 15 56 15 56-45 56-112 34-157 0-157-34-157-56-112-56-45Z"/></clipPath></defs>'
+  + '<path d="M-56-45C-56 15 56 15 56-45 56-112 34-157 0-157-34-157-56-112-56-45Z" fill="url(#dollRed' + id + ')"/><g clip-path="url(#dollBody' + id + ')"><rect x="-80" y="-60" width="160" height="25" fill="#f7c331"/><rect x="-80" y="-67" width="160" height="7" fill="#fff8e6"/><g fill="#d62f3a"><circle cx="-48" cy="-47.500" r="5"/><circle cx="-24" cy="-47.500" r="5"/><circle cy="-47.500" r="5"/><circle cx="24" cy="-47.500" r="5"/><circle cx="48" cy="-47.500" r="5"/></g></g>'
+  + '<circle cy="-188" r="44" fill="#f1c79d"/><path d="M-43.500-198A44.500 44.500 0 0 1 43.500-198Q0-232-43.500-198Z" fill="#2a2030"/><circle cy="-241" r="20" fill="#2a2030"/><g fill="#fff"><circle cx="-20" cy="-234" r="6"/><circle cx="-11" cy="-226" r="6"/><circle cy="-223" r="6"/><circle cx="11" cy="-226" r="6"/><circle cx="20" cy="-234" r="6"/></g>'
+  + '<circle cx="-15.500" cy="-184" r="5" fill="#2a2030"/><circle cx="15.500" cy="-184" r="5" fill="#2a2030"/><circle cy="-201" r="4" fill="#d62f3a"/><path d="M-9-170Q0-162 9-170" fill="none" stroke="#8a3b2a" stroke-width="4" stroke-linecap="round"/></svg>';
+const AVATAR = ['#f04a3a', '#19a08f', '#3f7fd6', '#f0a12b', '#e25595', '#7a5cd6'];
+function avatar(name) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return `<span class="av" style="background:${AVATAR[h % AVATAR.length]}">${escapeHtml((name.trim()[0] || '?').toUpperCase())}</span>`;
 }
 
 // ---------- screens ----------
@@ -108,14 +152,18 @@ function show(id) {
 
 function renderHome() {
   const hrs = Math.max(1, Math.round((nextCourseAt(Date.now()) - Date.now()) / 3600e3));
-  $('courseLine').textContent = `Course No. ${courseNo(st.day)} closes in ${plural(hrs, 'hour', 'hours')}.`;
-  const d = daily();
-  $('bestLine').textContent = d.tries
-    ? `Your best today is ${d.best}, after ${plural(d.tries, 'try', 'tries')}.`
-    : "You haven't played it yet.";
-  const s = streak(), sl = $('streakLine');
-  sl.hidden = s.n < 2;
-  sl.textContent = s.today ? `${s.n} days in a row. See you tomorrow at 7pm.` : `${s.n} days in a row so far. Play today to keep it going.`;
+  $('courseLine').textContent = `Course No. ${courseNo(st.day)}, closes in ${plural(hrs, 'hour', 'hours')}`;
+  // the last seven days, with the ones you played filled in
+  const days = new Set(playedDays()), letters = 'SMTWTFS';
+  let dots = '';
+  for (let k = 6; k >= 0; k--) {
+    const dt = new Date(); dt.setDate(dt.getDate() - k);
+    dots += `<span class="${days.has(localDay(k)) ? 'on' : ''}${k === 0 ? ' today' : ''}">${letters[dt.getDay()]}</span>`;
+  }
+  const s = streak(), d = daily(), m = medalFor(d.best);
+  const left = s.n >= 2 ? `${s.n} days in a row` : s.n === 1 && s.today ? 'Day 1 done. See you tomorrow' : 'Play every day to build a streak';
+  const right = d.tries ? `<span class="wk-best">${coin(m, 18)}Best today ${d.best}</span>` : '';
+  $('week').innerHTML = `<div class="days" aria-label="The days you played this week">${dots}</div><p class="wk-text"><b>${left}</b>${right}</p>`;
   $('offlineNote').hidden = navigator.onLine !== false;
   layoutHome();
   renderGroupLine();
@@ -124,7 +172,7 @@ function renderHome() {
 // keep the live scene in the free space between the title and the buttons
 function layoutHome() {
   if ($('home').hidden) return;
-  const top = document.querySelector('.home-top').getBoundingClientRect().bottom;
+  const top = document.querySelector('.home-head').getBoundingClientRect().bottom;
   const bottom = document.querySelector('.home-bottom').getBoundingClientRect().top;
   const h = window.innerHeight || 1;
   if (bottom > top) game.idleCy = Math.min(0.56, Math.max(0.36, ((top + bottom) / 2 + h * 0.03) / h));
@@ -170,6 +218,8 @@ function startRun(mode) {
     $('hudSub').textContent = st.target ? `Practice best ${st.target}` : 'Practice';
   }
   $('score').textContent = '0';
+  $('hudSub').classList.remove('best');
+  $('hudChip').hidden = true;
   show(null);
   if (!st.hinted) {
     const keys = window.matchMedia && matchMedia('(pointer: fine)').matches;
@@ -190,16 +240,24 @@ const game = new Game($('stage'), {
     hint('');
     if (!st.hinted) { st.hinted = true; Store.set('hinted', true); }
   },
-  onScore(score) {
+  onScore(score, res) {
     const el = $('score');
     el.textContent = score;
     el.classList.add('pop');
     setTimeout(() => el.classList.remove('pop'), 130);
-    if (st.target && score > st.target) { $('hudSub').textContent = 'New best!'; st.target = 0; }
+    if (st.target && score > st.target) { $('hudSub').textContent = 'New best!'; $('hudSub').classList.add('best'); st.target = 0; }
+    // the streak chip: shows while you keep landing in the middle
+    const chip = $('hudChip');
+    if (res && res.streak >= 2) {
+      chip.innerHTML = RANGOLI_ICON + `<span>Perfect x${res.streak}</span>`;
+      chip.hidden = false;
+      chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    } else if (res && res.perfect === false) chip.hidden = true;
   },
+  onQuality(q, lite) { $('app').classList.toggle('lite', !!lite); },
   onSpecial(on) { hint(on ? 'Stay here 2 seconds for a bonus' : ''); },
   onGameOver(info) { gameOver(info); },
-});
+}, { floor: $('floor') });
 
 function countUp(el, to) {
   const t0 = performance.now(), dur = Math.min(900, 250 + to * 6);
@@ -214,6 +272,7 @@ function countUp(el, to) {
 let lastInfo = null;
 async function gameOver(info) {
   lastInfo = info;
+  markPlayed();
   Ads.gameOver();
   $('overRank').textContent = '';
   $('btnContinue').hidden = info.continues >= CFG.maxContinues || info.score < 5 || !Ads.canContinue();
@@ -227,7 +286,6 @@ async function gameOver(info) {
       d.best = info.score; d.perfects = info.perfects;
     }
     Store.set('daily', d);
-    bumpStreak();
     $('overMeta').textContent = `${plural(info.perfects, 'perfect landing', 'perfect landings')}. Best today ${d.best}.`;
   } else {
     const pb = Store.get('practiceBest', 0);
@@ -240,6 +298,7 @@ async function gameOver(info) {
   lab.classList.toggle('best', improved);
   show('over');
   countUp($('overScore'), info.score);
+  showMedal(info.score);
   if (improved) { game.celebrate(); Sound.best(); }
   prepareShare(info);
 
@@ -363,7 +422,7 @@ function openBoard(scope) {
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function row(r, me) {
-  return `<li class="${me ? 'me ' : ''}${r.rank <= 3 ? 'r' + r.rank : ''}"><span class="rk">${r.rank}</span><span class="nm">${escapeHtml(r.name)}${me && r.name !== 'You' ? ' (you)' : ''}</span><span class="pt">${r.score}</span></li>`;
+  return `<li class="${me ? 'me ' : ''}${r.rank <= 3 ? 'r' + r.rank : ''}"><span class="rk">${r.rank}</span>${avatar(r.name)}<span class="nm">${escapeHtml(r.name)}${me && r.name !== 'You' ? ' (you)' : ''}</span><span class="pt">${r.score}</span></li>`;
 }
 
 async function loadBoard() {
@@ -522,12 +581,30 @@ function bind() {
   window.addEventListener('offline', renderHome);
 }
 
+// a little paper grain over everything, as one small repeating picture
+function makeGrain() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), img = g.createImageData(128, 128), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.random() < 0.5 ? 0 : 255;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = Math.random() * 18;
+  }
+  g.putImageData(img, 0, 0);
+  $('grain').style.backgroundImage = `url(${c.toDataURL('image/png')})`;
+}
+
 async function boot() {
   applySettings();
   bind();
   st.seed = hashSeed('hold-and-hop:' + st.day);
   goHome();
-  try { document.fonts.load('800 20px "Baloo 2"'); document.fonts.load('20px "Rozha One"'); } catch (e) {}
+  document.querySelectorAll('.page-doll').forEach((el, i) => { el.innerHTML = dollSvg(i); });
+  makeGrain();
+  // pictures drawn before the fonts arrive would carry the wrong lettering, so redraw them once
+  try {
+    Promise.all([document.fonts.load('800 20px "Baloo 2"'), document.fonts.load('20px "Rozha One"')]).then(() => game.flush(), () => {});
+  } catch (e) {}
   // inside a preview frame there is no server to ask, so don't try
   const t = (inFrame() || location.protocol === 'file:') && !Api.base ? null : await Api.today();
   if (t) {

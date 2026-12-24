@@ -33,18 +33,31 @@ Without the backend the game runs in offline mode. Daily course, practice, score
 
 ## How it plays
 
-- Hold time x speed = jump distance (0.003 units/ms, max 1.6 s). Steady Mode is slower (0.0021, max 2.3 s).
+- Hold time x speed = jump distance (0.003 units/ms, max 1.6 s). Steady Mode is slower (0.0021, max 2.3 s). A ring under the doll grows while you hold.
+- **Every hop is different.** The next object can be right next door or far away (gap 0.14 to 1.5 units at the start, up to 2.0 later), and big or small (half-width 0.5 to 0.86, shrinking to 0.4 to 0.66). Two similar distances never come in a row.
 - Land on the next object: +1. Land in the centre (within 0.2 units): +2, then +4, +6... up to +32 for a perfect streak.
-- A perfect landing blooms a rangoli on the floor around the object. It starts as white kolam lines, fills with colour powder from a streak of 3, and gets a ring of dots from 6. That's the signature moment.
-- The doll wobbles like a Thanjavur roly-poly when it lands.
+- A perfect landing blooms a rangoli on the floor around the object, with a puff of marigold petals and a ring racing outward. It starts as white kolam lines, fills with colour powder from a streak of 3, and gets a ring of dots from 6. That's the signature moment.
+- The doll wobbles like a Thanjavur roly-poly when it lands, and leaves a dotted trail in the air.
 - Red radio and puja plate: stay 2 s on them for +15 / +10. A ring on the floor fills while you wait.
-- Objects shrink and gaps grow over the first 160 hops. The floor colour changes every 10 hops.
+- The floor colour changes every 10 hops.
+- Medals by score: Iron 25, Copper 75, Brass 150, Silver 300, Gold 500. Game over shows the medal and how far the next one is.
+- The home screen shows the last seven days and your streak.
 - One "keep going" per run, after a rewarded ad.
 - A new best score gets a shower of marigold petals.
 
+## Staying smooth on slow phones
+
+The first APK lagged on a real phone, so the drawing was rebuilt around three ideas:
+
+1. **The floor is CSS, not canvas.** Floor colour, the tiled pattern, the pool of light and the paper grain are plain layers behind and above a see-through canvas. The phone slides the tile layer by itself. The canvas never repaints the whole screen.
+2. **Draw once, stamp many times.** Every object, the doll, each rangoli, each shadow and each bit of floating text is drawn one time into a small picture and then stamped each frame. Only the one object being squashed is drawn the long way. Soft shadows are drawn at a third of the size and stretched. The next object is drawn ahead of time, in a quiet moment after a landing.
+3. **It watches itself.** If frames stay slower than about 40 a second for 2.5 seconds, the drawing resolution steps down (2x, 1.5x, 1x) and finally the grain and light layers switch off.
+
+Measured in a slow-phone simulation (4x slower CPU, no graphics chip): about 10 frames a second before, 40 to 50 after. In the Android app, ads now load a few seconds after launch and at game over, not during play.
+
 ## Design
 
-**The world:** bright colour floors with the things from an Indian home sitting on them like toys. The objects are an Athangudi tile (4 colourways), a Sivakasi "HOP BRAND" matchbox, a carrom board with coins, a painted steel trunk, a steel tiffin, a hand-painted enamel tiffin, a brass urli with floating flowers, a tabla, a red transistor radio and a puja plate with a lamp. The player is a roly-poly doll with a hair bun and a string of jasmine.
+**The world:** bright tiled floors (big mosaic tiles with a small dark stud where four meet, like old Indian homes) with the things from an Indian home sitting on them like toys. The objects are an Athangudi tile (4 colourways), a Sivakasi "HOP BRAND" matchbox, a carrom board with coins, a painted steel trunk, a steel tiffin, a hand-painted enamel tiffin, a brass urli with floating flowers, a tabla, a red transistor radio and a puja plate with a lamp. The player is a roly-poly doll with a hair bun and a string of jasmine.
 
 **Three looks** (Settings > Look), same game underneath:
 
@@ -56,7 +69,7 @@ Without the backend the game runs in offline mode. Daily course, practice, score
 
 **Type:** Baloo 2 (Ek Type) for titles, numbers and buttons. It is chunky and friendly, and has matching Tamil (Baloo Thambi 2) and Hindi versions for later. Mukta for reading text.
 
-**Screens:** the home screen is the game itself, with the doll playing a demo course behind the title. Buttons sit in the thumb zone at the bottom. Game over is one white sheet with the score, a preview of the share picture, and three clear actions.
+**Screens:** the home screen is the game itself, with the doll playing a demo course behind a sticker-style name (white letters, ink edge, hard drop). Under it sits the week strip with your streak. Buttons are in the thumb zone at the bottom. While playing, the score is lettered the same way and a chip shows the perfect streak. Game over is one white sheet with the score, the medal and its progress bar, a preview of the share picture, and three clear actions. Settings and Leaderboard open as a white sheet under a strip of floor, with the doll standing on the edge.
 
 **References borrowed from:** Jump Jump (the core mechanic, clean stage, soft shadows), Crossy Road (the home screen is the live game), Monument Valley (flat colour fields that change through the journey), Wordle (one shared daily puzzle with a shareable result), and real objects: Athangudi tiles from Chettinad, Thanjavur roly-poly dolls, Sivakasi matchbox labels, an urli with floating flowers.
 
@@ -116,7 +129,7 @@ In a browser, "Send to WhatsApp" is a plain `wa.me` link, so it works everywhere
 
 - **Package:** `com.superapps.holdandhop` (test builds add `.debug`, so they install next to the Play Store app)
 - **minSdk 24, targetSdk 36**, Android Gradle Plugin 8.11.1, Gradle 8.14.3, JDK 17
-- **Version:** 1.0.0 (versionCode 1), set in `android/app/build.gradle.kts`
+- **Version:** 1.1.0 (versionCode 2), set in `android/app/build.gradle.kts`
 
 What the native side adds, through `window.HHNative`:
 

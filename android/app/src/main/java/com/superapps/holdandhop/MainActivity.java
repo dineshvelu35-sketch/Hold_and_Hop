@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         web.setHapticFeedbackEnabled(false);
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.addJavascriptInterface(new Bridge(), "HHNative");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -297,6 +298,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean rewardedReady() {
             return ads != null && ads.rewardedReady();
+        }
+
+        @JavascriptInterface
+        public void adsPrime() {
+            runOnUiThread(() -> ads.prime());
         }
 
         /** Answers later with window.__hhAdDone(true|false). */
