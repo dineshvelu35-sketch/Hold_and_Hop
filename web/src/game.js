@@ -415,7 +415,7 @@ export class Game {
     const list = [];
     for (let i = lo; i <= hi; i++) {
       const b = run.course.get(i);
-      const at = this.appear[i] ?? -1e9;
+      const at = this.appear[i] === undefined ? -1e9 : this.appear[i];
       if (now < at) continue;
       const tA = clamp01((now - at) / 340);
       list.push({ b, drop: (1 - ease(tA)) * 1.7, key: b.x + b.z });
