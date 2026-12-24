@@ -3,132 +3,147 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#9b4430">
-<meta name="description" content="Press, hold and hop across tiffin boxes and kolam tiles. One new course every day at 7pm. Beat your family on WhatsApp.">
+<meta name="theme-color" content="#74cbbd">
+<meta name="description" content="Press, hold and hop across tiffin boxes, carrom boards and Athangudi tiles. One new course every day at 7pm. Beat your family on WhatsApp.">
 <title>Hold & Hop</title>
-<meta name="claude:search" content="A one-finger mobile jumping game. Press and hold to charge, let go to hop across steel tiffins, brass vessels, kolam tiles and matchboxes on a red-ochre floor. A daily course with family leaderboards and a share card, similar to the Jump Jump mini game.">
+<meta name="claude:search" content="A one-finger mobile jumping game. Press and hold to charge, let go to hop a roly-poly doll across steel tiffins, brass vessels, carrom boards and painted tiles on a bright colour floor. A daily course with family leaderboards and a WhatsApp share card, similar to the Jump Jump mini game.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/rozha-one@5/400.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/mukta@5/400.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/mukta@5/600.css">
-<style>/*CSS*/</style>
+<style>/*FONTS*/
+/*CSS*/</style>
 </head>
 <body>
-<div id="app">
+<div id="app" data-look="colour">
   <canvas id="stage" aria-label="Game. Press and hold to charge a jump, let go to hop."></canvas>
 
-  <header id="hud" hidden>
-    <div class="hud-score" id="score">0</div>
-    <div class="hud-sub" id="hudSub">Today's course</div>
-  </header>
-  <button class="hud-home" id="btnQuit" hidden aria-label="Go home">
-    <svg class="i" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10.5 19v-5h3v5"/></svg>
-  </button>
-  <p id="hint" hidden>Press and hold anywhere.<br>Let go to hop.</p>
+  <div class="col">
+    <header id="hud" hidden>
+      <div class="hud-score" id="score">0</div>
+      <div class="hud-sub" id="hudSub"></div>
+    </header>
+    <button class="round" id="btnQuit" hidden aria-label="Go home">
+      <svg class="i" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10.5 19v-5h3v5"/></svg>
+    </button>
+    <p id="hint" hidden></p>
 
-  <section id="home">
-    <div class="home-top">
-      <h1 class="wordmark">Hold <span>&amp;</span><br>Hop</h1>
-      <button class="icon-btn" id="btnSettings" aria-label="Settings">
-        <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2.1 1.2M17.7 15.3l2.1 1.2M4.2 16.5l2.1-1.2M17.7 8.7l2.1-1.2"/><circle cx="12" cy="12" r="6.6"/></svg>
-      </button>
-    </div>
-    <p class="dateline" id="dateline"></p>
-    <div class="home-bottom">
-      <p class="course-line" id="courseLine"></p>
-      <button class="btn primary" id="btnDaily">
-        <svg class="i" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg>
-        <span>Play today's course</span>
-      </button>
-      <p class="best-line" id="bestLine"></p>
-      <p class="group-line" id="groupLine" hidden></p>
-      <ul class="links">
-        <li><button id="btnPractice">
-          <svg class="i" viewBox="0 0 24 24"><path d="M4 17c3-6 6-9 8-9s3 3 3 3 1-4 5-6"/><circle cx="4" cy="17" r="1.6"/></svg>
-          Practice, any time<svg class="i arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></li>
-        <li><button id="btnBoard">
-          <svg class="i" viewBox="0 0 24 24"><path d="M5 20v-6M12 20V6M19 20v-9"/><path d="M3 20h18"/></svg>
-          Leaderboard<svg class="i arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></li>
-        <li><button id="btnGroups">
-          <svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3.4 2.8-5.3 5.5-5.3s4.9 1.9 5.5 5.3"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.8 14c2.3.1 4 1.7 4.6 4.6"/></svg>
-          Family group<svg class="i arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></li>
-      </ul>
-      <p class="offline" id="offlineNote" hidden>No internet right now. You can still play, and your scores stay on this phone.</p>
-    </div>
-  </section>
+    <section id="home">
+      <div class="home-top">
+        <div>
+          <h1 class="wordmark">Hold &amp;<br><span class="hop">Hop</span></h1>
+          <p class="today" id="courseLine"></p>
+          <p class="mine" id="bestLine"></p>
+          <p class="mine" id="streakLine" hidden></p>
+        </div>
+        <button class="round" id="btnSettings" aria-label="Settings">
+          <svg class="i" viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 12h2M11 12h8M5 17h7M16 17h3"/><circle cx="16" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="14" cy="17" r="2"/></svg>
+        </button>
+      </div>
+      <div class="home-bottom">
+        <p class="group-line" id="groupLine" hidden></p>
+        <button class="btn primary big" id="btnDaily">
+          <svg class="i" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>
+          <span>Play today's course</span>
+        </button>
+        <div class="row">
+          <button class="btn light" id="btnPractice">
+            <svg class="i" viewBox="0 0 24 24"><path d="M3.5 18c2-7 5-10 7.5-10s3 3.500 4 3.500S17 8 20.500 6"/><circle cx="3.500" cy="18" r="1.4" fill="currentColor"/></svg>
+            <span>Practice</span>
+          </button>
+          <button class="btn light" id="btnBoard">
+            <svg class="i" viewBox="0 0 24 24"><path d="M5 20v-6M12 20V5M19 20v-9"/></svg>
+            <span>Leaderboard</span>
+          </button>
+        </div>
+        <p class="offline" id="offlineNote" hidden>No internet right now. You can still play, and your scores stay on this phone.</p>
+      </div>
+    </section>
 
-  <section id="over" class="sheet" hidden>
-    <p class="over-label" id="overLabel">You fell at</p>
-    <div class="over-score" id="overScore">0</div>
-    <p class="over-meta" id="overMeta"></p>
-    <p class="over-rank" id="overRank"></p>
-    <button class="btn ghost" id="btnContinue">
-      <svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9v6l5-3z" fill="currentColor"/></svg>
-      Watch an ad, keep going</button>
-    <button class="btn wa" id="btnShare">
-      <svg class="i" viewBox="0 0 24 24"><path d="M4.5 19.5 5.6 16A8 8 0 1 1 8.4 18.6z"/><path d="M9.3 9.2c.3 2.4 2.6 4.8 5.3 5.4l1.1-1.2-1.8-.9-.8.8c-1-.4-2.2-1.6-2.6-2.6l.8-.8-.9-1.8z" fill="currentColor" stroke="none"/></svg>
-      Send to WhatsApp</button>
-    <div class="row">
+    <section id="over" class="sheet" hidden>
+      <div class="over-head">
+        <div>
+          <p class="over-label" id="overLabel">You fell at</p>
+          <div class="over-score" id="overScore">0</div>
+          <p class="over-meta" id="overMeta"></p>
+        </div>
+        <img class="card-thumb" id="cardThumb" alt="The picture that goes with your WhatsApp message. Tap to see it bigger." hidden>
+      </div>
+      <p class="over-rank" id="overRank"></p>
       <button class="btn primary" id="btnAgain">Try again</button>
-      <button class="btn plain" id="btnHome">Home</button>
-    </div>
-  </section>
+      <a class="btn wa" id="btnShare" href="https://wa.me/" target="_blank" rel="noopener">
+        <svg class="i" viewBox="0 0 24 24"><path d="M4.500 19.500 5.600 16A8 8 0 1 1 8.400 18.600z"/><path d="M9.300 9.200c.3 2.400 2.600 4.800 5.300 5.400l1.100-1.200-1.800-.9-.8.8c-1-.4-2.200-1.600-2.600-2.600l.8-.8-.9-1.800z" fill="currentColor" stroke="none"/></svg>
+        <span>Send to WhatsApp</span>
+      </a>
+      <div class="row">
+        <button class="btn light" id="btnContinue">Watch an ad, keep going</button>
+        <button class="btn plain" id="btnHome">Home</button>
+      </div>
+    </section>
+  </div>
 
   <section id="board" class="page" hidden>
-    <header class="page-head">
-      <button class="icon-btn" data-close aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
-      <h2>Leaderboard</h2>
-    </header>
-    <div class="tabs" role="tablist">
-      <button data-scope="group" class="on" role="tab">My group</button>
-      <button data-scope="global" role="tab">All India</button>
-    </div>
-    <select id="groupPick" aria-label="Pick a group" hidden></select>
-    <ol class="board" id="boardList"></ol>
-    <p class="note" id="boardNote"></p>
-    <div class="group-actions" id="groupActions">
-      <button class="btn wa" id="btnInvite">Invite family on WhatsApp</button>
-      <button class="btn plain" id="btnNewGroup">Make a new group</button>
+    <div class="inner">
+      <header class="page-head">
+        <button class="round flat" data-close aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+        <h2>Leaderboard</h2>
+      </header>
+      <div class="seg" role="tablist">
+        <button data-scope="group" class="on" role="tab">My group</button>
+        <button data-scope="global" role="tab">All India</button>
+      </div>
+      <select id="groupPick" aria-label="Pick a group" hidden></select>
+      <p class="sample" id="sampleNote" hidden>Sample names, only for this preview. Real ones show once the server is live.</p>
+      <ol class="board" id="boardList"></ol>
+      <p class="note" id="boardNote"></p>
+      <div class="group-actions" id="groupActions">
+        <a class="btn wa" id="btnInvite" href="https://wa.me/" target="_blank" rel="noopener">Invite family on WhatsApp</a>
+        <button class="btn plain" id="btnNewGroup">Make a new group</button>
+      </div>
     </div>
   </section>
 
   <section id="settings" class="page" hidden>
-    <header class="page-head">
-      <button class="icon-btn" data-close aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
-      <h2>Settings</h2>
-    </header>
-    <ul class="rows">
-      <li><div class="r"><div class="grow"><b>Your name</b><small id="nameShow">Not set yet</small></div><button class="link" id="btnRename">Change</button></div></li>
-      <li><label><div class="grow"><b>Steady Mode</b><small>The jump charges slower, so it's easier to judge. Good if your hands shake a little.</small></div><input type="checkbox" class="switch" id="setSteady"></label></li>
-      <li><label><div class="grow"><b>Bigger text</b><small>Makes everything easier to read</small></div><input type="checkbox" class="switch" id="setBig"></label></li>
-      <li><label><div class="grow"><b>Sound</b></div><input type="checkbox" class="switch" id="setSound"></label></li>
-      <li><label><div class="grow"><b>Vibration</b></div><input type="checkbox" class="switch" id="setVib"></label></li>
-      <li><label><div class="grow"><b>Remind me at 7pm</b><small>When the new course opens. One message a day, no more.</small></div><input type="checkbox" class="switch" id="setRemind"></label></li>
-    </ul>
-    <div class="how">
-      <h3>How to play</h3>
-      <p>Press and hold anywhere on the screen. The longer you hold, the farther you hop. Let go to jump.</p>
-      <p>Land on the next block for 1 point. Land right in the middle and a kolam appears on the floor, worth 2 points. Keep hitting the middle and it climbs to 4, 6, 8 and up to 32.</p>
-      <p>The radio and the brass lamp are special. Stand on them for 2 seconds and you get bonus points.</p>
-      <p>Everyone plays the same course each day, so you can fairly compare with your family. A new one opens at 7pm.</p>
+    <div class="inner">
+      <header class="page-head">
+        <button class="round flat" data-close aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+        <h2>Settings</h2>
+      </header>
+      <ul class="rows">
+        <li><div class="r"><div class="grow"><b>Your name</b><small id="nameShow">Not set yet</small></div><button class="link" id="btnRename">Change</button></div></li>
+        <li>
+          <div class="r"><div class="grow"><b>Look</b><small>Same game, three different styles. Pick the one you like.</small></div></div>
+          <div class="looks" id="looks"></div>
+        </li>
+        <li><label><div class="grow"><b>Steady Mode</b><small>The jump charges slower, so it's easier to judge. Good if your hands shake a little.</small></div><input type="checkbox" class="switch" id="setSteady"></label></li>
+        <li><label><div class="grow"><b>Bigger text</b><small>Makes everything easier to read</small></div><input type="checkbox" class="switch" id="setBig"></label></li>
+        <li><label><div class="grow"><b>Sound</b></div><input type="checkbox" class="switch" id="setSound"></label></li>
+        <li><label><div class="grow"><b>Vibration</b></div><input type="checkbox" class="switch" id="setVib"></label></li>
+        <li><label><div class="grow"><b>Remind me at 7pm</b><small>When the new course opens. One message a day, no more.</small></div><input type="checkbox" class="switch" id="setRemind"></label></li>
+      </ul>
+      <div class="how">
+        <h3>How to play</h3>
+        <p>Press and hold anywhere on the screen. The longer you hold, the farther the doll hops. Let go to jump.</p>
+        <p>Land on the next thing for 1 point. Land right in the middle and a rangoli blooms on the floor, worth 2 points. Keep hitting the middle and it climbs to 4, 6, 8 and up to 32.</p>
+        <p>The red radio and the puja plate are special. Stay on them for 2 seconds and you get bonus points.</p>
+        <p>Everyone plays the same course each day, so you can fairly compare with your family. A new one opens at 7pm.</p>
+      </div>
+      <p class="foot">Hold &amp; Hop, version 1.1</p>
     </div>
-    <p class="foot">Hold &amp; Hop, version 1.0</p>
   </section>
 
   <section id="ask" class="dialog" hidden>
     <form id="askForm" autocomplete="off">
       <h3 id="askTitle">What should we call you?</h3>
       <p id="askText">Your family will see this name on the leaderboard.</p>
-      <input id="askInput" maxlength="20" enterkeyhint="done">
+      <input id="askInput" maxlength="20" enterkeyhint="done" aria-labelledby="askTitle">
       <div class="row">
-        <button type="button" class="btn plain" id="askCancel">Later</button>
+        <button type="button" class="btn light" id="askCancel">Later</button>
         <button type="submit" class="btn primary">Save</button>
       </div>
     </form>
   </section>
 
+  <div id="cardView" hidden><img id="cardBig" alt="Your share picture"><p>This picture goes with your WhatsApp message. Tap anywhere to close.</p></div>
   <div id="ad" class="ad" hidden><div class="ad-box"><p class="ad-title"></p><p class="ad-text"></p><button type="button">Close</button></div></div>
   <div id="toast" role="status" aria-live="polite"></div>
 </div>

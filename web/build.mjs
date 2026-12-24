@@ -1,5 +1,5 @@
-// Builds web/dist/index.html as one self-contained file (plus manifest, icons, sw).
-// node web/build.mjs
+// Builds web/dist/index.html as one self-contained file (fonts included),
+// plus the manifest, icons and service worker.   node web/build.mjs
 import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,9 +14,22 @@ for (const f of order) {
   js += `\n// ---- ${f} ----\n` + src;
 }
 js = `(function(){'use strict';\n${js}\n})();`;
+
+// fonts are bundled so the first open works offline and looks the same everywhere
+const FONTS = [
+  ['Baloo 2', '400 800', 'baloo2-var.woff'],
+  ['Mukta', '400', 'mukta-400.woff'],
+  ['Mukta', '600', 'mukta-600.woff'],
+  ['Rozha One', '400', 'rozha-400.woff'],
+];
+const fontCss = FONTS.map(([family, weight, file]) => {
+  const b64 = readFileSync(join(root, 'fonts', file)).toString('base64');
+  return `@font-face{font-family:"${family}";font-style:normal;font-weight:${weight};font-display:swap;src:url(data:font/woff;base64,${b64}) format("woff")}`;
+}).join('\n');
+
 const css = readFileSync(join(root, 'src/style.css'), 'utf8');
 let html = readFileSync(join(root, 'index.html'), 'utf8');
-html = html.replace('/*CSS*/', () => css).replace('/*JS*/', () => js.replace(/<\/script/gi, '<\\/script'));
+html = html.replace('/*FONTS*/', () => fontCss).replace('/*CSS*/', () => css).replace('/*JS*/', () => js.replace(/<\/script/gi, '<\\/script'));
 
 const out = join(root, 'dist');
 mkdirSync(out, { recursive: true });

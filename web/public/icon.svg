@@ -1,25 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#9b4430"/>
-  <!-- kolam tile in iso view -->
-  <g transform="translate(256 360)">
-    <polygon points="-150,0 0,-86 150,0 0,86" fill="#f4ead8"/>
-    <polygon points="-150,0 0,86 0,124 -150,38" fill="#d9c7a8"/>
-    <polygon points="150,0 0,86 0,124 150,38" fill="#c2ad8b"/>
-    <g fill="#9b4430">
-      <circle cx="0" cy="-46" r="7"/><circle cx="-80" cy="0" r="7"/><circle cx="80" cy="0" r="7"/><circle cx="0" cy="46" r="7"/>
-      <circle cx="-40" cy="-23" r="7"/><circle cx="40" cy="-23" r="7"/><circle cx="-40" cy="23" r="7"/><circle cx="40" cy="23" r="7"/><circle cx="0" cy="0" r="7"/>
+  <defs>
+    <linearGradient id="b" x1="0" x2="1"><stop offset="0" stop-color="#ff7a63"/><stop offset=".4" stop-color="#f04a3a"/><stop offset="1" stop-color="#b52a20"/></linearGradient>
+    <clipPath id="c"><path d="M-56-45C-56 15 56 15 56-45 56-112 34-157 0-157-34-157-56-112-56-45Z"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="#74cbbd"/>
+  <!-- rangoli on the floor -->
+  <g transform="matrix(80 -44 80 44 256 366)">
+    <g stroke="#fff" stroke-width=".06" stroke-linejoin="round">
+      <path id="p" d="M.9 0Q1.4.75 1.95 0Q1.4-.75.9 0Z" fill="#e8457e"/>
+      <use href="#p" transform="rotate(90)"/><use href="#p" transform="rotate(180)"/><use href="#p" transform="rotate(270)"/>
+      <g fill="#f7b52e"><path id="q" d="M.9 0Q1.4.75 1.95 0Q1.4-.75.9 0Z" transform="rotate(45)"/><use href="#q" transform="rotate(90)"/><use href="#q" transform="rotate(180)"/><use href="#q" transform="rotate(270)"/></g>
     </g>
-    <path d="M0,-70 Q45,-30 110,0 Q45,30 0,70 Q-45,30 -110,0 Q-45,-30 0,-70Z" fill="none" stroke="#9b4430" stroke-width="6"/>
   </g>
-  <!-- the hopper, mid hop -->
-  <g transform="translate(262 236) rotate(14)">
-    <path d="M-34,0 L34,0 L28,-76 L-28,-76Z" fill="#f5eee1"/>
-    <rect x="-34" y="-10" width="68" height="8" fill="#e0a52e"/>
-    <path d="M-30,-72 L30,-72 L32,-124 Q32,-140 14,-142 L-14,-142 Q-32,-140 -32,-124Z" fill="#e7b04a"/>
-    <path d="M-26,-140 L-6,-142 L32,-88 L30,-74Z" fill="#f4ead8" opacity=".5"/>
-    <circle cx="2" cy="-172" r="30" fill="#a8714c"/>
-    <path d="M-30,-176 A30 30 0 0 1 30,-178 L28,-186 A30 30 0 0 0 -28,-184Z" fill="#33241c"/>
-    <path d="M-28,-170 A30 30 0 0 1 32,-176 A32 30 0 0 0 -30,-178Z" fill="#33241c"/>
+  <!-- soft shadow of the tile -->
+  <path d="M256 478 416 390 470 420 310 508Z" fill="#26163a" opacity=".2"/>
+  <!-- Athangudi tile -->
+  <path d="M96 366 256 454v34L96 400Z" fill="#e3dbcd"/>
+  <path d="M416 366 256 454v34l160-88Z" fill="#c4baaa"/>
+  <g transform="matrix(80 -44 80 44 256 366)">
+    <rect x="-1" y="-1" width="2" height="2" fill="#fbf0d9"/>
+    <g fill="#1f8a64"><path d="M-.86-.86h.46a.46.46 0 0 1-.46.46Z"/><path d="M.86-.86v.46a.46.46 0 0 1-.46-.46Z"/><path d="M.86.86h-.46a.46.46 0 0 1 .46-.46Z"/><path d="M-.86.86v-.46a.46.46 0 0 1 .46.46Z"/></g>
+    <g fill="#e2483a"><ellipse id="e" cx=".3" rx=".24" ry=".1"/><use href="#e" transform="rotate(45)"/><use href="#e" transform="rotate(90)"/><use href="#e" transform="rotate(135)"/><use href="#e" transform="rotate(180)"/><use href="#e" transform="rotate(225)"/><use href="#e" transform="rotate(270)"/><use href="#e" transform="rotate(315)"/></g>
+    <circle r=".14" fill="#f2b632"/>
+    <rect x="-.86" y="-.86" width="1.72" height="1.72" fill="none" stroke="#e2483a" stroke-width=".05"/>
+    <circle cx=".04" cy=".1" r=".3" fill="#26163a" opacity=".28"/>
   </g>
-  <ellipse cx="250" cy="352" rx="34" ry="12" fill="#2a1f1a" opacity=".22"/>
+  <path d="M96 366 256 278 416 366" fill="none"/>
+  <!-- the doll, mid hop -->
+  <g transform="translate(262 300) rotate(9)">
+    <path d="M-56-45C-56 15 56 15 56-45 56-112 34-157 0-157-34-157-56-112-56-45Z" fill="url(#b)"/>
+    <g clip-path="url(#c)">
+      <rect x="-80" y="-60" width="160" height="25" fill="#f7c331"/>
+      <rect x="-80" y="-67" width="160" height="7" fill="#fff8e6"/>
+      <g fill="#d62f3a"><circle cx="-48" cy="-47.500" r="5"/><circle cx="-24" cy="-47.500" r="5"/><circle cy="-47.500" r="5"/><circle cx="24" cy="-47.500" r="5"/><circle cx="48" cy="-47.500" r="5"/></g>
+      <ellipse cx="-29" cy="-104" rx="9" ry="28" transform="rotate(14 -29 -104)" fill="#fff" opacity=".4"/>
+    </g>
+    <circle cy="-188" r="44" fill="#f1c79d"/>
+    <path d="M-43.500-198A44.500 44.500 0 0 1 43.500-198Q0-232-43.500-198Z" fill="#2a2030"/>
+    <circle cy="-241" r="20" fill="#2a2030"/>
+    <g fill="#fff"><circle cx="-20" cy="-234" r="6"/><circle cx="-11" cy="-226" r="6"/><circle cy="-223" r="6"/><circle cx="11" cy="-226" r="6"/><circle cx="20" cy="-234" r="6"/></g>
+    <circle cx="-15.500" cy="-184" r="5" fill="#2a2030"/><circle cx="15.500" cy="-184" r="5" fill="#2a2030"/>
+    <circle cy="-201" r="4" fill="#d62f3a"/>
+    <path d="M-9-170Q0-162 9-170" fill="none" stroke="#8a3b2a" stroke-width="4" stroke-linecap="round"/>
+  </g>
 </svg>

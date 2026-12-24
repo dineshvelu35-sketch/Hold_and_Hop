@@ -71,7 +71,8 @@ export const Sound = {
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
     const src = c.createBufferSource(); src.buffer = buf;
     const f = c.createBiquadFilter(); f.type = 'lowpass';
-    const metal = kind === 'tiffin' || kind === 'enamel' || kind === 'urli' || kind === 'lamp';
+    if (kind === 'tabla') { this.drum(); return; }
+    const metal = kind === 'tiffin' || kind === 'enamel' || kind === 'urli' || kind === 'thali';
     f.frequency.value = metal ? 2400 : 700;
     const g = c.createGain(); g.gain.value = 0.35;
     src.connect(f).connect(g).connect(c.destination);
@@ -108,6 +109,25 @@ export const Sound = {
   radio() {
     const notes = [523, 587, 659, 784, 880, 784, 659];
     notes.forEach((n, i) => this._tone(n, 'square', 0.025, 0.01, 0.16, i * 0.14));
+  },
+
+  // tabla hit: a pitched thump that drops quickly
+  drum() {
+    const c = this.ctx; if (!c || !this.on) return;
+    const t = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(260, t);
+    o.frequency.exponentialRampToValueAtTime(150, t + 0.18);
+    this._env(g, t, 0.4, 0.004, 0.32);
+    o.connect(g).connect(c.destination);
+    o.start(t); o.stop(t + 0.4);
+    this._tone(520, 'triangle', 0.08, 0.003, 0.12);
+  },
+
+  // short rising phrase for a new best score
+  best() {
+    [523, 659, 784, 1047].forEach((n, i) => this._tone(n, 'triangle', 0.11, 0.008, 0.32, 0.1 + i * 0.11));
   },
 
   tap() { this._tone(900, 'sine', 0.04, 0.002, 0.05); },

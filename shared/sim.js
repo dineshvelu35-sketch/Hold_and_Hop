@@ -51,11 +51,11 @@ export function nextCourseAt(nowMs) {
   return d.getTime() + 24 * 3600e3;
 }
 
-const SQUARE_KINDS = ['kolam', 'manai', 'matchbox', 'ammi'];
-const ROUND_KINDS = ['tiffin', 'enamel', 'urli'];
+const SQUARE_KINDS = ['tile', 'matchbox', 'carrom', 'trunk'];
+const ROUND_KINDS = ['tiffin', 'enamel', 'urli', 'tabla'];
 export const SPECIALS = {
   radio: { shape: 'sq', bonus: 15 },
-  lamp: { shape: 'sq', bonus: 10 },
+  thali: { shape: 'rd', bonus: 10 },
 };
 
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -64,7 +64,7 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 // and i, never on how the player is doing, so every player gets the same layout.
 export function makeCourse(seed) {
   const r = rng(seed);
-  const blocks = [{ i: 0, x: 0, z: 0, half: 0.8, shape: 'sq', kind: 'kolam', bonus: 0, dir: 0, v: 0 }];
+  const blocks = [{ i: 0, x: 0, z: 0, half: 0.8, shape: 'sq', kind: 'tile', bonus: 0, dir: 0, v: 0 }];
   function ensure(n) {
     while (blocks.length <= n) {
       const prev = blocks[blocks.length - 1];
@@ -76,7 +76,7 @@ export function makeCourse(seed) {
       let kind, shape, bonus = 0;
       const roll = r();
       if (i > 4 && roll < 0.085) {
-        kind = r() < 0.5 ? 'radio' : 'lamp';
+        kind = r() < 0.5 ? 'radio' : 'thali';
         shape = SPECIALS[kind].shape;
         bonus = SPECIALS[kind].bonus;
         half = Math.max(half, 0.55);
