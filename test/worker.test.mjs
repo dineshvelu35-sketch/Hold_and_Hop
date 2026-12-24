@@ -1,0 +1,96 @@
+// node --no-warnings test/worker.test.mjs
+// Runs the Worker against SQLite (standing in for D1) and a Map (for KV).
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import worker from '../worker/src/index.js';
+import { newRun, jump, CFG } from '../shared/sim.js';
+
+const db = new DatabaseSync(':memory:');
+db.exec(readFileSync(new URL('../worker/schema.sql', import.meta.url), 'utf8'));
+function stmt(sql, args = []) {
+  return {
+    bind: (...a) => stmt(sql, a),
+    async first(col) { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
+    async all() { return { results: db.prepare(sql).all(...args) }; },
+    async run() { const r = db.prepare(sql).run(...args); return { meta: { changes: r.changes } }; },
+  };
+}
+const kv = new Map();
+const env = {
+  SEED_SECRET: 'test-secret',
+  DB: { prepare: (sql) => stmt(sql), async batch(list) { for (const s of list) await s.run(); } },
+  KV: { async get(k, t) { const v = kv.get(k); return v == null ? null : t === 'json' ? JSON.parse(v) : v; }, async put(k, v) { kv.set(k, v); } },
+};
+const ctx = { waitUntil() {} };
+async function call(method, path, body, who) {
+  const headers = { 'content-type': 'application/json' };
+  if (who) headers.authorization = `Bearer ${who.id}.${who.token}`;
+  const res = await worker.fetch(new Request('https://x.test' + path, { method, headers, body: body ? JSON.stringify(body) : undefined }), env, ctx);
+  return { status: res.status, data: await res.json() };
+}
+
+const today = (await call('GET', '/api/today')).data;
+assert.ok(today.day && Number.isInteger(today.seed));
+
+const amma = (await call('POST', '/api/players', { name: '  Amma <b> ' })).data;
+const velu = (await call('POST', '/api/players', { name: 'Velu' })).data;
+assert.equal(amma.name, 'Amma b');
+
+assert.equal((await call('POST', '/api/runs', { day: today.day, events: [[500, 0]] })).status, 401);
+const g = (await call('POST', '/api/groups', { name: 'Velu family' }, velu)).data;
+assert.equal(g.code.length, 6);
+assert.equal((await call('POST', `/api/groups/${g.code.toLowerCase()}/join`, {}, amma)).status, 200);
+
+function botRun(seed, jumps, holdFactor = 1) {
+  const run = newRun(seed, false), events = [];
+  for (let k = 0; k < jumps && run.alive; k++) {
+    const t = run.course.get(run.idx + 1);
+    const hold = Math.round(Math.sqrt((t.x - run.x) ** 2 + (t.z - run.z) ** 2) / CFG.speed * holdFactor);
+    events.push([hold, 600]); jump(run, hold, 600);
+  }
+  events.push([1600, 500]); jump(run, 1600, 500); // fall
+  return { events, score: run.score };
+}
+
+const r1 = botRun(today.seed, 20);
+const s1 = await call('POST', '/api/runs', { day: today.day, steady: false, events: r1.events }, velu);
+assert.equal(s1.status, 200, JSON.stringify(s1.data));
+assert.equal(s1.data.score, r1.score);
+assert.deepEqual(s1.data.groups[0], { code: g.code, name: 'Velu family', rank: 1, of: 1 });
+
+const r2 = botRun(today.seed, 30);
+const s2 = await call('POST', '/api/runs', { day: today.day, steady: false, events: r2.events }, amma);
+assert.equal(s2.data.groups[0].rank, 1);
+assert.equal(s2.data.groups[0].of, 2);
+
+// a worse run keeps the best
+const s3 = await call('POST', '/api/runs', { day: today.day, steady: false, events: botRun(today.seed, 3).events }, velu);
+assert.equal(s3.data.best, r1.score);
+
+// group board
+const board = (await call('GET', `/api/leaderboard?scope=group&code=${g.code}&day=${today.day}`, null, velu)).data;
+assert.deepEqual(board.rows.map((r) => [r.name, r.score]), [['Amma b', r2.score], ['Velu', r1.score]]);
+// someone outside the group can't read it
+const stranger = (await call('POST', '/api/players', { name: 'Stranger' })).data;
+assert.equal((await call('GET', `/api/leaderboard?scope=group&code=${g.code}&day=${today.day}`, null, stranger)).status, 403);
+
+// cheating: a run made for a different seed doesn't give the claimed score
+const fake = botRun(12345, 40);
+const s4 = await call('POST', '/api/runs', { day: today.day, steady: false, events: fake.events }, stranger);
+assert.ok(s4.status !== 200 || s4.data.score !== fake.score, 'wrong-seed run should not keep its score');
+// cheating: jumping after falling, two continues, junk
+assert.equal((await call('POST', '/api/runs', { day: today.day, events: [[1600, 0], [500, 0]] }, stranger)).status, 422);
+assert.equal((await call('POST', '/api/runs', { day: today.day, events: [[1600, 0], 'c', [1600, 0], 'c'] }, stranger)).status, 422);
+assert.equal((await call('POST', '/api/runs', { day: '2020-01-01', events: [[500, 0]] }, stranger)).status, 400);
+// a run longer than the course has been open
+assert.equal((await call('POST', '/api/runs', { day: today.day, events: [[500, 9e7]] }, stranger)).status, 422);
+// bad token
+assert.equal((await call('POST', '/api/groups', { name: 'x' }, { id: velu.id, token: 'a'.repeat(64) })).status, 401);
+
+const global = (await call('GET', `/api/leaderboard?scope=global&day=${today.day}`, null, velu)).data;
+assert.equal(global.rows[0].name, 'Amma b');
+const mine = (await call('GET', '/api/groups', null, amma)).data;
+assert.equal(mine.groups[0].name, 'Velu family');
+
+console.log(`worker tests passed (Velu ${r1.score}, Amma ${r2.score}, fake run status ${s4.status} ${s4.data.score ?? s4.data.error})`);

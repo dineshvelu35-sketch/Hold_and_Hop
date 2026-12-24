@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#9b4430"/>
+  <!-- kolam tile in iso view -->
+  <g transform="translate(256 360)">
+    <polygon points="-150,0 0,-86 150,0 0,86" fill="#f4ead8"/>
+    <polygon points="-150,0 0,86 0,124 -150,38" fill="#d9c7a8"/>
+    <polygon points="150,0 0,86 0,124 150,38" fill="#c2ad8b"/>
+    <g fill="#9b4430">
+      <circle cx="0" cy="-46" r="7"/><circle cx="-80" cy="0" r="7"/><circle cx="80" cy="0" r="7"/><circle cx="0" cy="46" r="7"/>
+      <circle cx="-40" cy="-23" r="7"/><circle cx="40" cy="-23" r="7"/><circle cx="-40" cy="23" r="7"/><circle cx="40" cy="23" r="7"/><circle cx="0" cy="0" r="7"/>
+    </g>
+    <path d="M0,-70 Q45,-30 110,0 Q45,30 0,70 Q-45,30 -110,0 Q-45,-30 0,-70Z" fill="none" stroke="#9b4430" stroke-width="6"/>
+  </g>
+  <!-- the hopper, mid hop -->
+  <g transform="translate(262 236) rotate(14)">
+    <path d="M-34,0 L34,0 L28,-76 L-28,-76Z" fill="#f5eee1"/>
+    <rect x="-34" y="-10" width="68" height="8" fill="#e0a52e"/>
+    <path d="M-30,-72 L30,-72 L32,-124 Q32,-140 14,-142 L-14,-142 Q-32,-140 -32,-124Z" fill="#e7b04a"/>
+    <path d="M-26,-140 L-6,-142 L32,-88 L30,-74Z" fill="#f4ead8" opacity=".5"/>
+    <circle cx="2" cy="-172" r="30" fill="#a8714c"/>
+    <path d="M-30,-176 A30 30 0 0 1 30,-178 L28,-186 A30 30 0 0 0 -28,-184Z" fill="#33241c"/>
+    <path d="M-28,-170 A30 30 0 0 1 32,-176 A32 30 0 0 0 -30,-178Z" fill="#33241c"/>
+  </g>
+  <ellipse cx="250" cy="352" rx="34" ry="12" fill="#2a1f1a" opacity=".22"/>
+</svg>

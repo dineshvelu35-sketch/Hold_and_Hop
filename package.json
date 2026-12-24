@@ -1,0 +1,10 @@
+{
+  "name": "hold-and-hop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node web/build.mjs",
+    "test": "node test/sim.test.mjs && node --no-warnings test/worker.test.mjs",
+    "deploy": "node web/build.mjs && cd worker && npx wrangler deploy"
+  }
+}
