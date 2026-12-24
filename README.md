@@ -17,6 +17,7 @@ web/                 The game (plain HTML5 canvas, no dependencies)
   fonts/             Baloo 2, Mukta, Rozha One (Latin subsets, SIL Open Font License)
   build.mjs          Builds web/dist/index.html (one file, fonts included)
 worker/              Cloudflare Worker + D1 + KV backend
+android/             The Android app (WebView shell, share, reminder, AdMob)
 test/                node test/sim.test.mjs, node --no-warnings test/worker.test.mjs
 ```
 
@@ -107,36 +108,66 @@ What it can't stop: a bot that reads the course on the phone and sends perfect h
 
 ## Sharing
 
-"Send to WhatsApp" is a plain `wa.me` link, so it works everywhere. Where the phone has a share sheet (Android Chrome, the wrapped app), the share picture goes along with the message. Group invites work the same way, with `/?g=CODE` on the end of the link.
+In a browser, "Send to WhatsApp" is a plain `wa.me` link, so it works everywhere. In the Android app it opens WhatsApp with the score picture attached. The message ends with a link only when there is a real one: the group link once the server has a web address, otherwise the app's download link (`shareLink` in `android/gradle.properties`).
 
-## Android / iPhone app
+## Android app
 
-The game is a web app, so wrap it with **Capacitor** (recommended, gives AdMob and push) or a **TWA** (Bubblewrap, Play Store only, no AdMob).
+`android/` is a small native app (Java, no frameworks) that runs the game in a WebView from files inside the APK. So the game works with no internet.
+
+- **Package:** `com.superapps.holdandhop` (test builds add `.debug`, so they install next to the Play Store app)
+- **minSdk 24, targetSdk 36**, Android Gradle Plugin 8.11.1, Gradle 8.14.3, JDK 17
+- **Version:** 1.0.0 (versionCode 1), set in `android/app/build.gradle.kts`
+
+What the native side adds, through `window.HHNative`:
+
+| In the game | On the phone |
+|---|---|
+| Send to WhatsApp | Opens WhatsApp directly with the score picture and the message (other apps through the share sheet if WhatsApp is not installed) |
+| Remind me at 7pm | One local notification a day at 7pm India time. No server needed. Survives a reboot |
+| Watch an ad, keep going | AdMob rewarded ad. The button hides when no ad is loaded |
+| Every 3rd game over | AdMob full screen ad |
+| Back button | Closes the open screen first. Mid-run it asks twice |
+| Status bar and gesture bar | The game draws edge to edge and keeps its buttons clear of both |
+
+### Getting an APK
+
+Every push to `main` builds on GitHub Actions (`.github/workflows/build.yml`):
+
+- Test APK, always the newest: https://github.com/dineshvelu35-sketch/Hold_and_Hop/releases/download/latest/HoldAndHop.apk
+- The same files sit on the `builds` branch: `HoldAndHop.apk` and `HoldAndHop-release-unsigned.aab`
+- If a build fails, its log goes to the `build-log` branch
+
+Test APKs are signed with `android/debug.keystore` (a throwaway test key that is in the repo on purpose), so a new one installs over the old one.
+
+To build on your own computer (needs Node, JDK 17 and the Android SDK):
 
 ```bash
-npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios
-npx cap init "Hold & Hop" com.yourname.holdnhop --web-dir web/dist
-npm i @capacitor-community/admob @capacitor-firebase/messaging @capacitor/haptics @capacitor/share
-npx cap add android && npx cap add ios
+npm run android                     # builds the game and copies it into the app
+cd android && ./gradlew assembleDebug
+# android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Set `window.HH_API_BASE = "https://holdnhop.app"` before the game script in the wrapper so the API calls go to the Worker, and expose this bridge:
+### For the Play Store
 
-```js
-window.HHNative = {
-  showRewarded: () => Promise<boolean>,   // AdMob rewarded, true if they earned it
-  showInterstitial: () => Promise<void>,  // AdMob interstitial
-  share: (text, imageDataUrl) => void,    // native share sheet with the picture
-  setDailyReminder: (on) => Promise<void>,// subscribe / unsubscribe FCM topic "daily"
-  getPushToken: () => Promise<string>,    // FCM token for "you got beaten" pushes
-};
-```
+1. Make an upload key and keep it out of git. Put its details in `android/keystore.properties`:
+   ```
+   storeFile=signing/holdandhop-upload.jks
+   storePassword=...
+   keyAlias=upload
+   keyPassword=...
+   ```
+2. Put the real AdMob ids in `android/gradle.properties` (app id, rewarded unit, interstitial unit). Debug builds keep using Google's test ads.
+3. Change `shareLink` in `android/gradle.properties` to the Play Store link.
+4. `./gradlew bundleRelease`, or sign the unsigned AAB from the `builds` branch with jarsigner.
 
-Ad rules are in `web/src/ads.js`: no banners during play, rewarded only when the player taps "Watch an ad, keep going", interstitial only every 3rd game over when leaving the game-over screen.
+### iPhone
+
+Not built yet. The same `web/dist/index.html` can go inside a WKWebView app that provides the same `window.HHNative` methods.
 
 ## Before launch
 
+- Test the APK on real phones (share to WhatsApp, the 7pm reminder, ads, back button, small and large screens).
 - Final app icon and store screenshots (`web/public/icon.svg` is a first pass in the new look).
-- Privacy policy (stores the chosen name, scores and push token, nothing else).
-- Replace the placeholder AdMob unit IDs in the native wrapper.
+- Privacy policy (AdMob data, plus the chosen name and scores once the leaderboard server is on).
+- Real AdMob ids, upload key, Play listing.
 - Tamil and Hindi text, with Baloo Thambi 2 and Baloo 2's Devanagari.

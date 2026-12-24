@@ -1,0 +1,87 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Game tests, then put the game inside the app
+        run: |
+          npm test
+          node web/build.mjs --android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Debug APK and release AAB
+        working-directory: android
+        # Maven Central sometimes answers 429 to GitHub runners; wait and try again.
+        # A real build error is not retried.
+        run: |
+          set -o pipefail
+          for i in 1 2 3; do
+            ./gradlew --no-daemon assembleDebug bundleRelease 2>&1 | tee ../build-log.txt && exit 0
+            grep -qE "429|Could not resolve|Could not GET|timed out|Connection reset" ../build-log.txt || exit 1
+            echo "Download problem (try $i), waiting before retry..."
+            sleep $((i * 40))
+          done
+          exit 1
+
+      - name: Collect files
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/HoldAndHop.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab out/HoldAndHop-release-unsigned.aab
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hold-and-hop-builds
+          path: out/
+
+      - name: Publish to the "builds" branch
+        run: |
+          rm -rf pub && mkdir pub && cp out/* pub/
+          cd pub
+          git init -q -b builds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" builds
+
+      - name: Publish to the "latest" release
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/* --title "Latest build" --notes "Test APK to install on a phone, and an unsigned AAB for Play (sign before upload)." --prerelease
+
+      - name: Save the log of a failed build to the "build-log" branch
+        if: failure()
+        run: |
+          rm -rf log && mkdir log
+          if [ -f build-log.txt ]; then tail -c 300000 build-log.txt > log/build-log.txt; else echo "No Gradle log. The failure was in an earlier step, see the Actions page." > log/build-log.txt; fi
+          cd log
+          git init -q -b build-log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Log of failed build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" build-log

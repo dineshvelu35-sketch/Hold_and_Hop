@@ -23,12 +23,34 @@ const st = {
   share: null,
 };
 
+// the Android (or iPhone) app around the game, when there is one
+const NATIVE = window.HHNative || null;
+
 function inFrame() { try { return window.self !== window.top; } catch (e) { return true; } }
+// where a group invite link points. Empty until the game has a real web address.
 function shareBase() {
-  if (window.HH_SHARE_BASE) return window.HH_SHARE_BASE;
+  if (window.HH_SHARE_BASE) return String(window.HH_SHARE_BASE).replace(/\/$/, '');
   if (location.protocol.startsWith('http') && !inFrame()) return location.origin;
-  return 'https://holdnhop.app';
+  return '';
 }
+// the link at the end of a shared score: the group link, else the app's download link, else nothing
+function scoreLink() {
+  const base = shareBase();
+  if (base) return base + (st.group ? `/?g=${st.group.code}` : '/');
+  return NATIVE && NATIVE.shareLink ? NATIVE.shareLink() : '';
+}
+
+// room for the phone's status bar and gesture bar, sent by the app
+function setInsets(top, bottom) {
+  const r = document.documentElement.style;
+  r.setProperty('--sat', top + 'px'); r.setProperty('--sab', bottom + 'px');
+}
+if (NATIVE && NATIVE.insetTop) setInsets(NATIVE.insetTop(), NATIVE.insetBottom());
+window.__hhInsets = (top, bottom) => { setInsets(top, bottom); try { layoutHome(); } catch (e) {} };
+// people who set a large font on their phone get the bigger text from the start
+if (NATIVE && NATIVE.fontScale && Store.get('settings', null) === null && NATIVE.fontScale() >= 1.15) st.settings.big = true;
+// the phone knows best whether the reminder is really on
+if (NATIVE && NATIVE.reminderOn) st.settings.remind = !!NATIVE.reminderOn();
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
 
 function toast(msg, ms) {
@@ -194,7 +216,8 @@ async function gameOver(info) {
   lastInfo = info;
   Ads.gameOver();
   $('overRank').textContent = '';
-  $('btnContinue').hidden = info.continues >= CFG.maxContinues || info.score < 5;
+  $('btnContinue').hidden = info.continues >= CFG.maxContinues || info.score < 5 || !Ads.canContinue();
+  offerReminder(info);
   let label = 'You fell at', improved = false;
   if (info.mode === 'daily') {
     const d = daily();
@@ -232,10 +255,17 @@ async function gameOver(info) {
   }
 }
 
+// In the app, offer the 7pm reminder on the first couple of game overs. One tap, no nagging.
+function offerReminder(info) {
+  const shown = Store.get('remindOffers', 0);
+  const offer = !!(NATIVE && NATIVE.setDailyReminder) && info.mode === 'daily' && !st.settings.remind && shown < 3;
+  $('btnRemind').hidden = !offer;
+  if (offer) Store.set('remindOffers', shown + 1);
+}
+
 // ---------- sharing ----------
 async function prepareShare(info) {
-  const link = shareBase() + (st.group ? `/?g=${st.group.code}` : '/');
-  const text = shareText({ ...info, day: st.day }, link);
+  const text = shareText({ ...info, day: st.day }, scoreLink());
   st.share = { text, file: null };
   $('btnShare').href = waLink(text);
   const thumb = $('cardThumb');
@@ -256,7 +286,7 @@ async function prepareShare(info) {
 function onShareClick(e) {
   const s = st.share, n = window.HHNative;
   if (!s) return;
-  if (n && n.share) { e.preventDefault(); n.share(s.text, $('cardBig').src); return; }
+  if (n && n.share) { e.preventDefault(); n.share(s.text, $('cardThumb').hidden ? '' : $('cardBig').src); return; }
   if (s.file && !inFrame() && navigator.canShare && navigator.canShare({ files: [s.file] })) {
     e.preventDefault();
     navigator.share({ files: [s.file], text: s.text }).catch(() => {});
@@ -357,7 +387,9 @@ async function loadBoard() {
       rows = rows.concat((isGroup ? SAMPLE_GROUP : SAMPLE_ALL).map((r) => [r[0], r[1], false]));
       $('sampleNote').hidden = false;
     } else {
-      note.textContent = "The leaderboard needs the internet. Only your own score shows for now.";
+      note.textContent = navigator.onLine === false
+        ? 'The leaderboard needs the internet. Only your own score shows for now.'
+        : "The family leaderboard isn't switched on yet. Only your own score shows for now.";
     }
     rows.sort((p, q) => q[1] - p[1]);
     list.innerHTML = rows.map((r, i) => row({ rank: i + 1, name: r[0], score: r[1] }, r[2])).join('');
@@ -400,6 +432,7 @@ function openSettings() {
   const me = Store.get('me', null);
   $('nameShow').textContent = (me && me.name) || Store.get('name', '') || 'Not set yet';
   renderLooks();
+  if (NATIVE && NATIVE.appVersion) $('foot').textContent = 'Hold & Hop, version ' + NATIVE.appVersion();
 }
 
 async function setRemind(on) {
@@ -414,6 +447,30 @@ async function setRemind(on) {
   }
   if (on) toast('Reminders work in the Android and iPhone app. Here in the browser, just come back at 7pm.', 3800);
 }
+// the app calls this once the reminder is really set (after the phone's permission question, if any)
+window.__hhRemindSet = (on) => { if (on) toast("Done. You'll get one message at 7pm, nothing more.", 3200); };
+// the app calls this when the player says no to the phone's notification question
+window.__hhRemindDenied = () => {
+  st.settings.remind = false; saveSettings();
+  $('setRemind').checked = false;
+  toast('Notifications are off for Hold & Hop. Turn them on in your phone settings first.', 4200);
+};
+
+// The phone's back button. Answers true when the game used it, false to let the app close.
+let backAt = 0;
+window.__hhBack = () => {
+  if (!$('cardView').hidden) { $('cardView').hidden = true; return true; }
+  if (!$('ad').hidden) return true;
+  if (!$('ask').hidden) { $('askCancel').click(); return true; }
+  if (!$('home').hidden) return false;
+  if (!$('hud').hidden && Date.now() - backAt > 2500) { // mid-run: ask twice, a stray swipe shouldn't end it
+    backAt = Date.now();
+    toast('Press back again to leave this run');
+    return true;
+  }
+  goHome();
+  return true;
+};
 
 // ---------- wiring ----------
 function bind() {
@@ -441,6 +498,11 @@ function bind() {
   $('cardView').onclick = () => { $('cardView').hidden = true; };
   $('btnAgain').onclick = async () => { await Ads.maybeInterstitial(); startRun(st.mode === 'daily' ? 'daily' : 'practice'); };
   $('btnHome').onclick = async () => { await Ads.maybeInterstitial(); goHome(); };
+  $('btnRemind').onclick = async () => {
+    $('btnRemind').hidden = true;
+    Store.set('remindOffers', 9);
+    await setRemind(true);
+  };
 
   $('btnRename').onclick = async () => {
     const cur = (Store.get('me', null) || {}).name || Store.get('name', '');
@@ -467,7 +529,7 @@ async function boot() {
   goHome();
   try { document.fonts.load('800 20px "Baloo 2"'); document.fonts.load('20px "Rozha One"'); } catch (e) {}
   // inside a preview frame there is no server to ask, so don't try
-  const t = inFrame() && !Api.base ? null : await Api.today();
+  const t = (inFrame() || location.protocol === 'file:') && !Api.base ? null : await Api.today();
   if (t) {
     st.online = true;
     st.day = t.day;

@@ -36,3 +36,11 @@ mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'index.html'), html);
 if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), out, { recursive: true });
 console.log('built web/dist/index.html', (html.length / 1024).toFixed(1) + ' KB');
+
+// node web/build.mjs --android  also puts the game inside the Android app
+if (process.argv.includes('--android')) {
+  const www = join(root, '../android/app/src/main/assets/www');
+  mkdirSync(www, { recursive: true });
+  writeFileSync(join(www, 'index.html'), html);
+  console.log('copied to android/app/src/main/assets/www/index.html');
+}

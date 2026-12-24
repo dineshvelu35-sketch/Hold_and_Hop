@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hold &amp; Hop</string>
+    <string name="share_title">Send your score</string>
+    <string name="channel_daily">New course reminder</string>
+    <string name="daily_title">Today\'s course is open</string>
+    <string-array name="daily_lines">
+        <item>Same course for the whole family tonight. Who goes first?</item>
+        <item>Fresh tiffins, fresh tiles. Your new course is ready.</item>
+        <item>Yesterday\'s scores are gone. Today\'s top spot is still open.</item>
+        <item>Five minutes, one finger. Tonight\'s course is waiting.</item>
+    </string-array>
+</resources>

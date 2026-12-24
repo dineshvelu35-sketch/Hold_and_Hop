@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the doll, as a one-colour shape for the notification bar -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,10.4C15.2,10.4 17.3,13.8 17.3,17.1C17.3,20.1 15,21.7 12,21.7C9,21.7 6.700,20.1 6.700,17.1C6.700,13.8 8.800,10.4 12,10.4Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,6.500m-3.200,0a3.200,3.200 0,1 1,6.400 0a3.200,3.200 0,1 1,-6.400 0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2.500m-1.400,0a1.400,1.400 0,1 1,2.800 0a1.400,1.400 0,1 1,-2.800 0" />
+</vector>

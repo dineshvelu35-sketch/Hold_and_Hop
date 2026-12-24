@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node web/build.mjs",
     "test": "node test/sim.test.mjs && node --no-warnings test/worker.test.mjs",
+    "android": "node web/build.mjs --android",
     "deploy": "node web/build.mjs && cd worker && npx wrangler deploy"
   }
 }

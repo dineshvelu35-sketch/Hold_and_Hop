@@ -36,5 +36,5 @@ export async function makeCard(game, info) {
 
 export function shareText(info, link) {
   const what = info.mode === 'daily' ? "today's Hold & Hop course" : 'Hold & Hop';
-  return `I scored ${info.score} on ${what}. Can you beat me?\n${link}`;
+  return `I scored ${info.score} on ${what}. Can you beat me?` + (link ? `\n${link}` : '');
 }
