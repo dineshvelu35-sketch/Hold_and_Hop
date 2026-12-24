@@ -1,6 +1,6 @@
 // node test/sim.test.mjs
 import assert from 'node:assert/strict';
-import { newRun, jump, replay, CFG, makeCourse, continueRun, dayKey, nextCourseAt } from '../shared/sim.js';
+import { newRun, jump, replay, CFG, makeCourse, continueRun, dayKey, nextCourseAt, LESSON, makeLesson } from '../shared/sim.js';
 
 function perfectHold(run) {
   const t = run.course.get(run.idx + 1);
@@ -56,5 +56,24 @@ assert.equal(replay(1, false, 'nope').ok, false);
 assert.equal(dayKey(Date.parse('2026-12-24T13:29:00Z')), '2026-12-23'); // 6:59pm IST
 assert.equal(dayKey(Date.parse('2026-12-24T13:30:00Z')), '2026-12-24'); // 7:00pm IST
 assert.equal(new Date(nextCourseAt(Date.parse('2026-12-24T14:00:00Z'))).toISOString(), '2026-12-25T13:30:00.000Z');
+
+// 6. The tutorial course: five hops that cover every distance, each one reachable, on plates of one size
+{
+  const run = newRun(0, false, makeLesson());
+  const gaps = LESSON.map((s) => s.gap);
+  assert.equal(gaps.length, 5);
+  assert.equal(Math.min(...gaps), 0.14);  // the closest the real game ever puts a plate
+  assert.equal(Math.max(...gaps), 2.0);   // and the farthest
+  for (let i = 1; i <= 5; i++) assert.equal(run.course.get(i).half, run.course.get(1).half);
+  for (let i = 0; i < 5; i++) {
+    const hold = perfectHold(run);
+    assert.ok(hold < CFG.maxHold, 'every tutorial hop fits inside the longest hold');
+    assert.equal(jump(run, hold, 0).outcome, 'land');
+  }
+  assert.equal(run.idx, 5);
+  assert.ok(run.course.get(7) && run.course.get(99), 'there is always a plate ahead');
+  // the daily course is untouched by the tutorial code
+  assert.equal(makeCourse(20261224).get(3).x, newRun(20261224, false).course.get(3).x);
+}
 
 console.log('sim tests passed');

@@ -6,7 +6,7 @@
 //  - every object, the doll, each rangoli and each bit of floating text is drawn
 //    ONCE into a small picture (a sprite) and then just stamped each frame
 //  - if frames still come slowly, the drawing resolution steps down by itself
-import { newRun, jump, continueRun, claimBonus, CFG, onBlock } from '../../shared/sim.js';
+import { newRun, jump, continueRun, claimBonus, CFG, onBlock, LESSON, makeLesson, holdToDistance } from '../../shared/sim.js';
 import { Sound } from './audio.js';
 import { DOLLS, FACES, paintBody, paintHead, paintArms, paintHeadLive } from './doll.js';
 
@@ -148,7 +148,10 @@ export class Game {
     this.mode = opts.mode || 'practice';
     this.auto = this.mode === 'idle'; // home screen: the doll plays by itself
     this.steadyRun = !!opts.steady && !this.auto;
-    this.run = newRun(seed, this.steadyRun);
+    // the tutorial: a fixed course with one hop of every distance. The landing dot shows for the
+    // first hops, then goes away, and comes back for one try after a miss.
+    this.lesson = this.mode === 'lesson' ? { step: 0, total: LESSON.length, dotSteps: 3, help: false, aim: 0, done: false } : null;
+    this.run = newRun(seed, this.steadyRun, this.lesson ? makeLesson() : null);
     this.events = [];
     this.decals = []; this.parts = []; this.floats = []; this.notes = []; this.petals = []; this.ripples = []; this.trail = []; this.lit = {};
     this.appear = { 0: -1e9, 1: -1e9 };
@@ -340,7 +343,8 @@ export class Game {
     if (res.outcome === 'fall') {
       this._snd('fall');
       this._buzz(60);
-      this.anim = { kind: 'tip', t0: now, dur: 420, dir: a.flip };
+      const went = Math.sqrt((res.x - res.fromX) ** 2 + (res.z - res.fromZ) ** 2), need = Math.sqrt((res.target.x - res.fromX) ** 2 + (res.target.z - res.fromZ) ** 2);
+      this.anim = { kind: 'tip', t0: now, dur: 420, dir: a.flip, short: went < need };
       this.phase = 'falling';
       return;
     }
@@ -376,12 +380,82 @@ export class Game {
       for (const k of this.shCache.keys()) if (k < run.idx - 8) this.shCache.delete(k);
       const f = this.look.floors, st = Math.floor(run.idx / 10);
       if (st !== this.stage) { this.stage = st; this.floorTo = f[st % f.length]; this._emitFloor(); }
-      if (!this.auto && this.hooks.onScore) this.hooks.onScore(run.score, res);
-      if (!this.auto && this.hooks.onSpecial) this.hooks.onSpecial(!!b.bonus);
+      if (!this.auto && !this.lesson && this.hooks.onScore) this.hooks.onScore(run.score, res);
+      if (!this.auto && !this.lesson && this.hooks.onSpecial) this.hooks.onSpecial(!!b.bonus);
     }
     this.landedAt = now;
     this.anim = null;
     this.phase = 'ready';
+    if (this.lesson) this._lessonLanded(res);
+  }
+
+  // ---------- the tutorial ----------
+  _tell(info) { if (this.hooks.onLesson) this.hooks.onLesson(Object.assign({ step: this.lesson.step, total: this.lesson.total }, info)); }
+
+  _lessonLanded(res) {
+    const L = this.lesson;
+    if (res.outcome === 'stay') { L.help = true; this._tell({ kind: 'stay' }); return; }
+    L.step = this.run.idx; L.help = false; L.aim = 0;
+    if (L.step >= L.total) {
+      L.done = true;
+      this.phase = 'done'; // nothing more to hop to: wait for the player to start the real game
+      this.celebrate();
+      this._tell({ kind: 'done' });
+    } else this._tell({ kind: 'step', dot: L.step < L.dotSteps });
+  }
+
+  // nobody loses in the tutorial: after a miss the doll drops back on the same plate
+  _lessonRetry(short) {
+    const run = this.run, b = run.course.get(run.idx), L = this.lesson;
+    run.alive = true; run.x = b.x; run.z = b.z; run.streak = 0;
+    L.help = true; L.aim = 0;
+    this.pl = this._newPl(b, this.top(b) + 1.4);
+    this.anim = { kind: 'drop', t0: performance.now(), dur: 420, y0: this.pl.y, y1: this.top(b) };
+    this.phase = 'jumping';
+    this._tell({ kind: 'miss', short });
+  }
+
+  // the landing dot: slides out along the jump as you hold, green when it is on the next plate
+  _guide(now) {
+    const L = this.lesson;
+    if (!L || L.done) return;
+    if (this.phase !== 'charging' || !(L.step < L.dotSteps || L.help)) {
+      if (L.aim) { L.aim = 0; this._tell({ kind: 'aim', state: 0 }); }
+      return;
+    }
+    const run = this.run, from = run.course.get(run.idx), t = run.course.get(run.idx + 1);
+    const d = holdToDistance(now - this.chargeT0, run.steady);
+    let dx = t.x - run.x, dz = t.z - run.z;
+    const len = Math.sqrt(dx * dx + dz * dz) || 1;
+    dx /= len; dz /= len;
+    const y0 = this.top(from), y1 = this.top(t);
+    const high = (q) => y0 + (y1 - y0) * Math.min(1, q / len) + 0.02;
+    const x = run.x + dx * d, z = run.z + dz * d;
+    const state = onBlock(t, x, z) ? 1 : d > len ? 2 : 0; // not there yet, on the plate, gone past
+    if (state !== L.aim) { L.aim = state; this._tell({ kind: 'aim', state }); }
+    const g = this.ctx, S = this.S, ink = this.look.ink;
+    // small dots from the doll out to the mark
+    g.fillStyle = '#ffffff'; g.strokeStyle = ink; g.lineWidth = 1;
+    for (let q = 0.34; q < d - 0.2; q += 0.24) {
+      const [sx, sy] = this.P(run.x + dx * q, run.z + dz * q, high(q));
+      g.beginPath(); g.arc(sx, sy, S * 0.032, 0, TAU); g.fill(); g.stroke();
+    }
+    // a ring round the plate when it is time to let go
+    if (state === 1) {
+      this._plane(t.x, t.z, 0);
+      g.strokeStyle = '#17a558'; g.lineWidth = 0.09;
+      g.globalAlpha = 0.65 + 0.35 * Math.sin(now / 90);
+      g.beginPath(); g.arc(0, 0, (t.shape === 'sq' ? t.half * 1.42 : t.half) + 0.22, 0, TAU); g.stroke();
+      g.globalAlpha = 1;
+    }
+    // the mark itself, lying flat
+    this._plane(x, z, high(d));
+    g.fillStyle = state === 1 ? '#17a558' : state === 2 ? '#e2483a' : '#ffffff';
+    g.strokeStyle = ink; g.lineWidth = 0.05;
+    g.beginPath(); g.arc(0, 0, state === 1 ? 0.2 + 0.03 * Math.sin(now / 70) : 0.18, 0, TAU); g.fill(); g.stroke();
+    g.fillStyle = state ? '#ffffff' : ink;
+    g.beginPath(); g.arc(0, 0, 0.055, 0, TAU); g.fill();
+    this._reset();
   }
 
   _prepare(i) {
@@ -461,8 +535,11 @@ export class Game {
         pl.alpha = 1 - clamp01((t - 0.55) / 0.45) * 0.55;
         if (t >= 1) {
           this.anim = null;
-          this.phase = 'dead';
-          setTimeout(() => { if (this.hooks.onGameOver) this.hooks.onGameOver(this.result()); }, 380);
+          if (this.lesson) this._lessonRetry(a.short);
+          else {
+            this.phase = 'dead';
+            setTimeout(() => { if (this.hooks.onGameOver) this.hooks.onGameOver(this.result()); }, 380);
+          }
         }
       } else if (a.kind === 'drop') {
         pl.y = a.y0 + (a.y1 - a.y0) * t * t;
@@ -552,7 +629,7 @@ export class Game {
     const drawP = () => {
       drawnP = true;
       const surf = under ? this.top(under.b) * under.f : 0;
-      const grounded = this.phase === 'charging' || this.phase === 'ready';
+      const grounded = this.phase === 'charging' || this.phase === 'ready' || this.phase === 'done';
       if (pl.alpha > 0.5) this._playerShadow(pl, surf);
       if (this.phase === 'charging') this._chargeRing(pl, surf);
       const wt = now - pl.wob0;
@@ -570,6 +647,7 @@ export class Game {
     }
     if (!drawnP) drawP();
 
+    this._guide(now);
     this._trail(now);
     this._particles(now);
     this._notes(now);
@@ -1130,7 +1208,7 @@ export class Game {
   // which face the doll is making
   _face(now) {
     const ph = this.phase, pl = this.pl, a = this.anim;
-    if (ph === 'card') return 'joy';
+    if (ph === 'card' || ph === 'done') return 'joy';
     if (ph === 'falling' || ph === 'dead') return 'oops';
     if (ph === 'jumping') return a && a.kind === 'jump' && a.res.outcome === 'fall' && now - a.t0 > a.dur * 0.6 ? 'oops' : 'joy';
     if (now - pl.joy0 < 950) return 'joy';
@@ -1143,6 +1221,7 @@ export class Game {
   _arms(now) {
     const ph = this.phase, pl = this.pl, a = this.anim;
     if (ph === 'card' || ph === 'falling' || ph === 'dead') return 1;
+    if (ph === 'done') return 0.75 + 0.25 * Math.sin(now / 160); // a little cheer
     if (ph === 'jumping' && a) {
       const t = clamp01((now - a.t0) / a.dur);
       return a.kind === 'jump' ? Math.min(1, t / 0.16, (1 - t) / 0.14) : 1;

@@ -47,6 +47,18 @@ Without the backend the game runs in offline mode. Daily course, practice, score
 - One "keep going" per run, after a rewarded ad.
 - A new best score gets a shower of marigold petals.
 
+## The tutorial
+
+The first time someone taps Play (or Practice), they get five hops before the real game, and the five cover every distance there is: close, a bit farther, far, right next door (gap 0.14, the smallest the game uses) and the farthest (gap 2.0, the biggest). The plates are all one size, so the only thing that changes is how long you hold.
+
+- A card at the top talks you through each hop in plain words and shows which of the five you are on.
+- For the first three hops a dot slides out as you hold and shows where the doll would land. It turns green on the next plate and the card says "Let go now!". Past the plate it turns red.
+- The last two hops have no dot, like the real game.
+- Nobody loses. After a miss the doll drops back on the same plate, the card says whether it fell short or went too far, and the dot comes back for that try.
+- "Skip" is always there. The tutorial can be played again from Settings, under How to play.
+
+The course is `makeLesson()` in `shared/sim.js`. It is fixed, it never reaches the server, and the daily course code is untouched.
+
 ## Staying smooth on slow phones
 
 The first APK lagged on a real phone, so the drawing was rebuilt around three ideas:
@@ -141,7 +153,7 @@ In a browser, "Send to WhatsApp" is a plain `wa.me` link, so it works everywhere
 
 - **Package:** `com.superapps.holdandhop` (test builds add `.debug`, so they install next to the Play Store app)
 - **minSdk 24, targetSdk 36**, Android Gradle Plugin 8.11.1, Gradle 8.14.3, JDK 17
-- **Version:** 1.2.0 (versionCode 3), set in `android/app/build.gradle.kts`
+- **Version:** 1.3.0 (versionCode 4), set in `android/app/build.gradle.kts`
 
 What the native side adds, through `window.HHNative`:
 

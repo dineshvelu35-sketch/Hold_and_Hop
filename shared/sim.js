@@ -109,15 +109,35 @@ export function makeCourse(seed) {
   return { seed: seed >>> 0, blocks, get: ensure };
 }
 
+// The tutorial course: one hop of every distance, on plates of one size, so the only
+// thing that changes from hop to hop is how long you hold. It is never sent to the server.
+export const LESSON = [
+  { gap: 0.55, kind: 'tile', shape: 'sq' },   // close
+  { gap: 1.0, kind: 'tabla', shape: 'rd' },   // a bit farther
+  { gap: 1.5, kind: 'carrom', shape: 'sq' },  // far
+  { gap: 0.14, kind: 'urli', shape: 'rd' },   // right next door
+  { gap: 2.0, kind: 'tiffin', shape: 'rd' },  // the farthest there is
+];
+export function makeLesson() {
+  const half = 0.66;
+  const blocks = [{ i: 0, x: 0, z: 0, half, shape: 'sq', kind: 'tile', bonus: 0, dir: 0, gap: 0.8, v: 0 }];
+  const steps = LESSON.concat([{ gap: 0.8, kind: 'matchbox', shape: 'sq' }, { gap: 0.8, kind: 'enamel', shape: 'rd' }]); // two more, so there is always something ahead
+  for (let k = 0; k < steps.length; k++) {
+    const prev = blocks[k], st = steps[k], dir = k % 2, dist = prev.half + half + st.gap;
+    blocks.push({ i: k + 1, x: prev.x + (dir === 0 ? dist : 0), z: prev.z + (dir === 1 ? dist : 0), half, shape: st.shape, kind: st.kind, bonus: 0, dir, gap: st.gap, v: (k + 1) % 4 });
+  }
+  return { seed: 0, blocks, lesson: true, get: (n) => blocks[Math.min(n, blocks.length - 1)] };
+}
+
 export function onBlock(b, x, z) {
   const dx = x - b.x, dz = z - b.z;
   if (b.shape === 'rd') return dx * dx + dz * dz <= b.half * b.half;
   return Math.abs(dx) <= b.half && Math.abs(dz) <= b.half;
 }
 
-export function newRun(seed, steady) {
+export function newRun(seed, steady, course) {
   return {
-    course: makeCourse(seed),
+    course: course || makeCourse(seed),
     steady: !!steady,
     idx: 0,          // block we are standing on
     x: 0, z: 0,

@@ -72,6 +72,24 @@ svg.i { width: 1.2em; height: 1.2em; flex: none; stroke: currentColor; fill: non
 .hud-chip.pop { animation: chip 0.28s; }
 @keyframes chip { 0% { transform: scale(0.7); } 60% { transform: scale(1.12); } }
 #btnQuit { position: absolute; right: 18px; top: calc(18px + var(--sat, env(safe-area-inset-top))); }
+/* the tutorial: a card that talks you through each hop */
+#coach { position: absolute; left: 16px; right: 16px; top: calc(82px + var(--sat, env(safe-area-inset-top))); max-width: 430px; margin: 0 auto; padding: 12px 16px 14px; background: #fff; border-radius: 18px; box-shadow: 0 4px 0 rgba(31, 27, 45, 0.18); }
+.coach-top { display: flex; align-items: center; gap: 10px; }
+.coach-dots { display: flex; gap: 6px; }
+.coach-dots span { width: 14px; height: 14px; border-radius: 50%; background: var(--tint); box-sizing: border-box; }
+.coach-dots span.on { background: #17a558; }
+.coach-dots span.now { background: #fff; border: 3px solid var(--ink); }
+.coach-count { flex: 1; font-weight: 600; font-size: 0.9em; color: var(--ink2, #5b5668); }
+#btnSkip { pointer-events: auto; padding: 6px 2px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+#coachText { margin: 8px 0 0; font-weight: 600; font-size: 1.08em; line-height: 1.35; min-height: 2.7em; }
+#coachText.go, #coachText.far { font-family: var(--display); font-weight: var(--dw); font-size: 1.7em; line-height: 1.2; }
+#coachText.go { color: #17a558; }
+#coachText.far { color: var(--accent); }
+#coachDone { position: absolute; left: 16px; right: 16px; bottom: calc(26px + var(--sab, env(safe-area-inset-bottom))); max-width: 430px; margin: 0 auto; animation: rise 0.3s ease-out; }
+@keyframes rise { from { transform: translateY(20px); opacity: 0; } }
+#app.lesson .hud-score, #app.lesson .hud-chip { display: none; }
+#app.lesson .hud-sub { margin-top: 12px; font-family: var(--display); font-weight: var(--dw); font-size: 30px; line-height: 1; }
+#btnTutorial { margin: 4px 0 16px; max-width: 320px; }
 #hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(9% + var(--sab, env(safe-area-inset-bottom))); width: max-content; max-width: 86%; margin: 0; padding: 12px 18px; background: #fff; border-radius: 14px; box-shadow: 0 4px 0 rgba(31, 27, 45, 0.18); font-weight: 600; text-align: center; line-height: 1.3; }
 
 /* ---------- home ---------- */

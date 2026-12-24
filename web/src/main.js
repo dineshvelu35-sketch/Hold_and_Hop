@@ -20,6 +20,7 @@ const st = {
   mode: 'idle',
   scope: 'group',
   hinted: Store.get('hinted', false),
+  tut: Store.get('tut', false),   // has this person been through the tutorial?
   target: 0,
   share: null,
 };
@@ -162,6 +163,7 @@ function show(id) {
   $('hud').hidden = !playing;
   $('btnQuit').hidden = !playing;
   if (!playing) $('hint').hidden = true;
+  if (!playing || st.mode !== 'lesson') { $('coach').hidden = true; $('coachDone').hidden = true; $('app').classList.remove('lesson'); }
   game.keysOn = playing;
   game.paused = id === 'board' || id === 'settings';
 }
@@ -243,6 +245,68 @@ function startRun(mode) {
   }
 }
 
+// ---------- the tutorial ----------
+// Five hops, one of every distance. Nobody loses here, a miss just puts the doll back.
+const LESSON_TEXT = [
+  "Press and hold anywhere. A dot shows where you'll land. Let go when it sits on the next plate.",
+  'This one is a bit farther. Hold a little longer.',
+  'Far away now. Keep holding till the dot gets there.',
+  'No dot this time. This plate is right next door, so a short hold will do.',
+  "Last one, and it's the farthest you'll ever meet. Hold longer than all the others.",
+];
+function startLesson(then) {
+  Sound.resume();
+  st.mode = 'lesson';
+  st.after = then || 'daily';
+  game.start(1, { mode: 'lesson', steady: st.settings.steady });
+  cut();
+  $('hudSub').textContent = 'How to play';
+  $('hudSub').classList.remove('best');
+  $('app').classList.add('lesson');
+  show(null);
+  $('coach').hidden = false;
+  $('btnSkip').hidden = false;
+  coach({ kind: 'step', step: 0, total: LESSON_TEXT.length });
+}
+function coachSay(text, cls) { const t = $('coachText'); t.textContent = text; t.className = cls || ''; }
+function coach(info) {
+  if (st.mode !== 'lesson') return;
+  if (info.kind === 'aim') { // the dot is short of the plate, on it, or past it
+    if (info.state === 1) coachSay('Let go now!', 'go');
+    else if (info.state === 2) coachSay('Too far!', 'far');
+    else coachSay(st.coachText);
+    return;
+  }
+  const n = info.total, step = Math.min(info.step, n);
+  $('coachDots').innerHTML = Array.from({ length: n }, (_, i) => `<span class="${i < step ? 'on' : i === step ? 'now' : ''}"></span>`).join('');
+  $('coachCount').textContent = step < n ? `Hop ${step + 1} of ${n}` : 'All done';
+  if (info.kind === 'done') {
+    st.tut = true; Store.set('tut', true);
+    st.hinted = true; Store.set('hinted', true);
+    st.coachText = "That was every distance, from next door to the farthest. You're ready.";
+    $('btnSkip').hidden = true;
+    $('btnReady').textContent = st.after === 'practice' ? 'Start practice' : "Play today's course";
+    $('coachDone').hidden = false;
+    Sound.best();
+  } else if (info.kind === 'miss') {
+    st.coachText = (info.short ? 'That fell short. Hold a little longer this time.' : 'That went too far. Let go a little sooner.') + (step >= 3 ? ' The dot is back to help.' : '');
+  } else if (info.kind === 'stay') {
+    st.coachText = 'That was too short to leave the plate. Hold longer.';
+  } else {
+    st.coachText = LESSON_TEXT[step];
+    if (step === 0 && window.matchMedia && matchMedia('(pointer: fine)').matches) st.coachText = st.coachText.replace('anywhere.', 'anywhere, or hold the space bar.');
+  }
+  coachSay(st.coachText);
+}
+// leave the tutorial for the real game
+async function afterLesson() {
+  st.tut = true; Store.set('tut', true);
+  st.hinted = true; Store.set('hinted', true);
+  const mode = st.after === 'practice' ? 'practice' : 'daily';
+  if (mode === 'daily' && st.online && !Store.get('me', null)) await ensureName();
+  startRun(mode);
+}
+
 function hint(text) { const h = $('hint'); h.textContent = text || ''; h.hidden = !text; }
 
 // ---------- game hooks ----------
@@ -272,6 +336,7 @@ const game = new Game($('stage'), {
   },
   onQuality(q, lite) { $('app').classList.toggle('lite', !!lite); },
   onSpecial(on) { hint(on ? 'Stay here 2 seconds for a bonus' : ''); },
+  onLesson(info) { coach(info); },
   onGameOver(info) { gameOver(info); },
 }, { floor: $('floor') });
 
@@ -568,12 +633,17 @@ window.__hhBack = () => {
 
 // ---------- wiring ----------
 function bind() {
+  // the first time, the tutorial comes before the real thing
   $('btnDaily').onclick = async () => {
     Sound.tap();
+    if (!st.tut) return startLesson('daily');
     if (st.online && !Store.get('me', null)) await ensureName();
     startRun('daily');
   };
-  $('btnPractice').onclick = () => { Sound.tap(); startRun('practice'); };
+  $('btnPractice').onclick = () => { Sound.tap(); if (!st.tut) return startLesson('practice'); startRun('practice'); };
+  $('btnSkip').onclick = () => { Sound.tap(); afterLesson(); };
+  $('btnReady').onclick = () => { Sound.tap(); afterLesson(); };
+  $('btnTutorial').onclick = () => { Sound.tap(); startLesson('daily'); };
   $('btnBoard').onclick = () => { Sound.tap(); openBoard(st.group || !st.online ? 'group' : 'global'); };
   $('btnSettings').onclick = () => { Sound.tap(); openSettings(); };
   $('btnQuit').onclick = () => goHome();
