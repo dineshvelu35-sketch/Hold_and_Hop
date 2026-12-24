@@ -145,8 +145,8 @@ select { font: inherit; width: 100%; margin-top: 12px; padding: 12px 14px; borde
 .ad button { min-width: 210px; padding: 13px 22px; border: 2px solid #fff; border-radius: 14px; font-family: var(--display); font-weight: var(--dw2); font-size: 1.1em; }
 .ad button:disabled { opacity: 0.5; }
 
-#toast { position: absolute; left: 50%; top: calc(18px + env(safe-area-inset-top)); z-index: 30; max-width: 88%; padding: 12px 18px; background: var(--ink); color: #fff; border-radius: 14px; font-size: 0.95em; font-weight: 600; text-align: center; transform: translate(-50%, -160%); transition: transform 0.3s; pointer-events: none; }
-#toast.on { transform: translate(-50%, 0); }
+#toast { position: absolute; left: 50%; top: calc(18px + env(safe-area-inset-top)); z-index: 30; max-width: 88%; padding: 12px 18px; background: var(--ink); color: #fff; border-radius: 14px; font-size: 0.95em; font-weight: 600; text-align: center; transform: translate(-50%, -160%); opacity: 0; transition: transform 0.3s, opacity 0.3s; pointer-events: none; }
+#toast.on { transform: translate(-50%, 0); opacity: 1; }
 
 /* ---------- the Print look: ink outlines and hard offsets ---------- */
 #app[data-look="print"] { --display: "Rozha One", Georgia, serif; --dw: 400; --dw2: 400; --r: 8px; --ink: #1b1714; --ink2: rgba(27, 23, 20, 0.8); --accent: #d93a2b; --paper: #fff8e8; }

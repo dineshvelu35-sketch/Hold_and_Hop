@@ -466,7 +466,8 @@ async function boot() {
   st.seed = hashSeed('hold-and-hop:' + st.day);
   goHome();
   try { document.fonts.load('800 20px "Baloo 2"'); document.fonts.load('20px "Rozha One"'); } catch (e) {}
-  const t = await Api.today();
+  // inside a preview frame there is no server to ask, so don't try
+  const t = inFrame() && !Api.base ? null : await Api.today();
   if (t) {
     st.online = true;
     st.day = t.day;
