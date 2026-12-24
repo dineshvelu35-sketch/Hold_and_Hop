@@ -34,7 +34,7 @@ Without the backend the game runs in offline mode. Daily course, practice, score
 ## How it plays
 
 - Hold time x speed = jump distance (0.003 units/ms, max 1.6 s). Steady Mode is slower (0.0021, max 2.3 s). A ring under the doll grows while you hold.
-- **Every hop is different.** The next object can be right next door or far away (gap 0.14 to 1.5 units at the start, up to 2.0 later), and big or small (half-width 0.5 to 0.86, shrinking to 0.4 to 0.66). Two similar distances never come in a row.
+- **Every hop is different.** The next object can be right next door or far away (gap 0.14 to 1.5 units at the start, up to 2.0 later), and big or small (half-width 0.5 to 0.86, shrinking to 0.4 to 0.66). If the new distance comes out close to the last one, it is rolled again, so two similar distances in a row are rare.
 - Land on the next object: +1. Land in the centre (within 0.2 units): +2, then +4, +6... up to +32 for a perfect streak.
 - A perfect landing blooms a rangoli on the floor around the object, with a puff of marigold petals and a ring racing outward. It starts as white kolam lines, fills with colour powder from a streak of 3, and gets a ring of dots from 6. That's the signature moment.
 - The doll wobbles like a Thanjavur roly-poly when it lands, and leaves a dotted trail in the air.
