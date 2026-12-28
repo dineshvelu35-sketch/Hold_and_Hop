@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Opens on the game's floor colour, so there is no white flash before the game draws. -->
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- the game has its own colours: don't let phone-wide dark modes repaint it -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
         <item name="android:windowBackground">@color/floor</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

@@ -61,7 +61,33 @@ public class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
         Reminders.sync(this);
+        joinCode = inviteCode(getIntent());
         web.loadUrl(START);
+    }
+
+    // Opened from a group invite (holdnhop://join?g=CODE). The code goes to the game once the page has loaded.
+    private String joinCode;
+    private boolean pageReady;
+
+    private static String inviteCode(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        String code = data == null ? null : data.getQueryParameter("g");
+        if (code != null) code = code.replaceAll("[^A-Za-z0-9]", "");
+        return code == null || code.isEmpty() || code.length() > 10 ? null : code;
+    }
+
+    private void sendJoinCode() {
+        if (joinCode == null || !pageReady) return;
+        js("window.__hhJoin&&window.__hhJoin('" + joinCode + "')");
+        joinCode = null;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String code = inviteCode(intent);
+        if (code != null) { joinCode = code; sendJoinCode(); }
     }
 
     private void setupWeb() {
@@ -71,6 +97,9 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setSupportZoom(false);
         s.setTextZoom(100); // the game has its own "Bigger text" switch
+        // keep the game's own light colours when the phone is in dark mode
+        if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
+        else if (Build.VERSION.SDK_INT >= 29) s.setForceDark(WebSettings.FORCE_DARK_OFF);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
@@ -94,6 +123,8 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 pushInsets();
+                pageReady = true;
+                sendJoinCode();
             }
         });
     }

@@ -2,6 +2,8 @@
 // Serves the game files (Workers static assets) and the /api routes.
 import { replay, dayKey, nextCourseAt, SIM_VERSION } from '../../shared/sim.js';
 import { sendPush } from './fcm.js';
+import { cacheGet, cachePut } from './cache.js';
+import { invitePage } from './invite.js';
 
 const LAUNCH_DAY = '2026-12-24';
 const MAX_EVENTS = 6000;
@@ -194,14 +196,14 @@ async function leaderboard(url, env, me) {
     ).bind(...from.args, code).all()).results;
   } else {
     const key = period === 'all' ? 'top:all' : 'top:' + day;
-    const cached = await env.KV.get(key, 'json');
+    const cached = await cacheGet(key);
     if (cached) rows = cached;
     else {
       rows = (await env.DB.prepare(
         `SELECT p.id, p.name, s.best AS score, s.day AS on_day FROM ${from.table} s JOIN players p ON p.id = s.player_id
          WHERE ${from.where} ORDER BY s.best DESC, s.updated_at ASC LIMIT 100`
       ).bind(...from.args).all()).results;
-      await env.KV.put(key, JSON.stringify(rows), { expirationTtl: period === 'all' ? 300 : 60 });
+      await cachePut(key, rows, period === 'all' ? 300 : 60);
     }
   }
   rows = rows.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, score: r.score, day: r.on_day }));
@@ -285,7 +287,14 @@ export default {
       try { return await api(req, env, ctx, url); }
       catch (e) { return err(e.status || 500, e.status ? e.message : 'something went wrong'); }
     }
-    return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
+    // the game files, when they are deployed with the Worker; otherwise the page an invite link opens
+    if (env.ASSETS) return env.ASSETS.fetch(req);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Not found', { status: 404 });
+    if (url.pathname !== '/' && url.pathname !== '/join') return Response.redirect(url.origin + '/', 302);
+    const code = (url.searchParams.get('g') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    let group = null;
+    if (code) { try { group = await env.DB.prepare('SELECT code, name FROM groups WHERE code = ?').bind(code).first(); } catch (e) {} }
+    return new Response(invitePage(group, env.APP_LINK || '', code), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
   },
 
   // runs at 7pm IST (13:30 UTC): one push to everyone subscribed to "daily"

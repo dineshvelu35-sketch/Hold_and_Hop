@@ -34,6 +34,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- group invites: the invite page's "Open in Hold & Hop" button opens holdnhop://join?g=CODE -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="holdnhop" android:host="join" />
+            </intent-filter>
         </activity>
 
         <!-- hands the score picture to WhatsApp -->

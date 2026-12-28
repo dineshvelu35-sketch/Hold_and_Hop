@@ -1,5 +1,6 @@
 // Firebase Cloud Messaging (HTTP v1) from a Worker, no libraries.
 // Needs the secret FCM_SERVICE_ACCOUNT = the whole service account JSON.
+import { cacheGet, cachePut } from './cache.js';
 
 function b64url(buf) {
   const bytes = buf instanceof ArrayBuffer ? new Uint8Array(buf) : new TextEncoder().encode(buf);
@@ -9,7 +10,7 @@ function b64url(buf) {
 }
 
 async function accessToken(env) {
-  const cached = await env.KV.get('fcm:token');
+  const cached = await cacheGet('fcm:token');
   if (cached) return cached;
   const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT);
   const now = Math.floor(Date.now() / 1000);
@@ -32,7 +33,7 @@ async function accessToken(env) {
   });
   const data = await res.json();
   if (!data.access_token) throw new Error('FCM auth failed');
-  await env.KV.put('fcm:token', data.access_token, { expirationTtl: 3000 });
+  await cachePut('fcm:token', data.access_token, 3000);
   return data.access_token;
 }
 

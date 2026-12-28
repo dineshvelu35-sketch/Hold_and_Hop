@@ -499,9 +499,14 @@ function setGroup(g) {
   if (g && !st.groups.find((x) => x.code === g.code)) { st.groups.push(g); Store.set('groups', st.groups); }
 }
 
+// A group code comes from the web address (?g=CODE) or from the app, when an invite link opened it.
+let pendingJoin = '', booted = false;
+window.__hhJoin = (code) => { pendingJoin = String(code || ''); if (booted) joinFromLink(); };
 async function joinFromLink() {
-  const code = new URLSearchParams(location.search).get('g');
-  if (!code || !st.online) return;
+  const code = pendingJoin || new URLSearchParams(location.search).get('g');
+  pendingJoin = '';
+  if (!code) return;
+  if (!st.online) { toast("Couldn't reach the game's server to join the group. Check the internet and open the link again.", 4200); return; }
   const me = await ensureName();
   if (!me || !me.id) return;
   try {
@@ -832,6 +837,7 @@ async function boot() {
     st.seed = t.seed >>> 0;
     renderHome();
   }
+  booted = true;
   joinFromLink();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !inFrame()) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

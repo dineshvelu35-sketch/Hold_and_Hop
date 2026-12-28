@@ -29,6 +29,11 @@ const fontCss = FONTS.map(([family, weight, file]) => {
 
 const css = readFileSync(join(root, 'src/style.css'), 'utf8');
 let html = readFileSync(join(root, 'index.html'), 'utf8');
+// where the server lives (web/server.json). The game and invite links use it; leave it out to play offline only.
+let server = {};
+try { server = JSON.parse(readFileSync(join(root, 'server.json'), 'utf8')); } catch (e) {}
+const config = `window.HH_API_BASE=${JSON.stringify(server.api || '')};window.HH_SHARE_BASE=${JSON.stringify(server.share || '')};`;
+js = config + js;
 html = html.replace('/*FONTS*/', () => fontCss).replace('/*CSS*/', () => css).replace('/*JS*/', () => js.replace(/<\/script/gi, '<\\/script'));
 // the logo on the home screen travels inside the page too (web/tools/make-logo.py makes it from web/art/logo.png)
 const logo = readFileSync(join(root, 'art/logo-title.webp')).toString('base64');

@@ -16,18 +16,18 @@ function stmt(sql, args = []) {
     async run() { const r = db.prepare(sql).run(...args); return { meta: { changes: r.changes } }; },
   };
 }
-const kv = new Map();
 const env = {
   SEED_SECRET: 'test-secret',
+  APP_LINK: 'https://example.test/app.apk',
   DB: { prepare: (sql) => stmt(sql), async batch(list) { for (const s of list) await s.run(); } },
-  KV: { async get(k, t) { const v = kv.get(k); return v == null ? null : t === 'json' ? JSON.parse(v) : v; }, async put(k, v) { kv.set(k, v); } },
 };
 const ctx = { waitUntil() {} };
 async function call(method, path, body, who) {
   const headers = { 'content-type': 'application/json' };
   if (who) headers.authorization = `Bearer ${who.id}.${who.token}`;
   const res = await worker.fetch(new Request('https://x.test' + path, { method, headers, body: body ? JSON.stringify(body) : undefined }), env, ctx);
-  return { status: res.status, data: await res.json() };
+  const type = res.headers.get('content-type') || '';
+  return { status: res.status, data: type.includes('json') ? await res.json() : await res.text() };
 }
 
 const today = (await call('GET', '/api/today')).data;
@@ -102,10 +102,16 @@ const r5 = botRun(today.seed, 40);
 const s5 = await call('POST', '/api/runs', { day: today.day, steady: false, events: r5.events }, velu);
 assert.equal(s5.data.allBest, r5.score);
 assert.equal(s5.data.newAllBest, true);
-kv.clear();
 const allI2 = (await call('GET', `/api/leaderboard?scope=global&period=all&day=${today.day}`, null, velu)).data;
 assert.equal(allI2.rows.find((r) => r.name === 'Velu').score, r5.score);
 const mine = (await call('GET', '/api/groups', null, amma)).data;
 assert.equal(mine.groups[0].name, 'Velu family');
 
+// the invite page a WhatsApp link opens
+const inv = await call('GET', `/?g=${g.code.toLowerCase()}`);
+assert.equal(inv.status, 200);
+assert.ok(inv.data.includes("You're invited to Velu family") && inv.data.includes(`intent://join?g=${g.code}#Intent;scheme=holdnhop;S.browser_fallback_url=`), 'invite page');
+const bad = await call('GET', '/?g=NOPE99');
+assert.ok(bad.data.includes("didn't work"));
+assert.equal((await call('GET', '/something')).status, 302);
 console.log(`worker tests passed (Velu ${r1.score}, Amma ${r2.score}, fake run status ${s4.status} ${s4.data.score ?? s4.data.error})`);

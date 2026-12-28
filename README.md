@@ -19,7 +19,7 @@ web/                 The game (plain HTML5 canvas, no dependencies)
   art/               logo.png (the logo, as Dinesh made it) and logo-title.webp (made from it)
   build.mjs          Builds web/dist/index.html (one file, fonts and logo included)
   tools/             make-logo.py, only needed when the logo changes
-worker/              Cloudflare Worker + D1 + KV backend
+worker/              Cloudflare Worker + D1 backend (live, see Backend)
 android/             The Android app (WebView shell, share, reminder, AdMob)
 test/                node test/sim.test.mjs, node --no-warnings test/worker.test.mjs
 ```
@@ -112,22 +112,27 @@ For speed, the body and the five faces are each drawn once and stamped. Only the
 
 **Not used:** diagonal gradients, glows, sparkles, emoji icons, Inter / Poppins / Montserrat. Icons are hand-drawn SVG. The floor has a soft pool of light under the scene and a little paper grain, nothing else.
 
-## Backend (Cloudflare, "Personal Stuff" account)
+## Backend (Cloudflare, live)
 
-The Worker serves the game files and the API from the same domain.
+**Live at https://holdnhop.dineshvelu35.workers.dev** on the Cloudflare account dineshvelu35@gmail.com (a7470131a1f87bd4c5efa6c4b7a4e7ad), Workers Free plan. That is the only account the Cloudflare connection could see, so it is not the "Personal Stuff" account the project normally uses (Trustora runs on the same one).
+
+- Worker `holdnhop`: the API, plus the page a group invite link opens (`/?g=CODE`, "Open in Hold & Hop" hands the code to the app through `holdnhop://join?g=CODE`, "Get the app" goes to `APP_LINK`).
+- D1 `holdnhop` (6daf4721-03ab-436a-bf74-7336444fd4cb, APAC), tables from `worker/schema.sql`.
+- No KV: short-lived things (top 100 lists, the Firebase token) use the free Cache API (`worker/src/cache.js`), so the free plan's KV write limit can't break the leaderboard.
+- Secret `SEED_SECRET` was made at random on Cloudflare and never written down. Keep it: changing it changes every future course. Redeploy with `keep_bindings` or wrangler, which leave secrets alone.
+- Cron `30 13 * * *` (7pm IST) sends the daily push once `FCM_SERVICE_ACCOUNT` is set. Without it, it does nothing.
+- The app finds the server through `web/server.json` (built into the page as `window.HH_API_BASE` / `window.HH_SHARE_BASE`). Empty it to build an offline-only game.
+
+To deploy again from a computer:
 
 ```bash
 cd worker
-npx wrangler login                     # log in as the Personal Stuff account
-npx wrangler d1 create holdnhop        # paste the id into wrangler.toml
-npx wrangler kv namespace create KV    # paste the id into wrangler.toml
-npx wrangler d1 execute holdnhop --remote --file=schema.sql
-npx wrangler secret put SEED_SECRET    # any long random string
-npx wrangler secret put FCM_SERVICE_ACCOUNT   # Firebase service account JSON (optional, for push)
-cd .. && node web/build.mjs && cd worker && npx wrangler deploy
+npx wrangler login                     # as dineshvelu35@gmail.com
+npx wrangler d1 execute holdnhop --remote --file=schema.sql   # safe to re-run
+npx wrangler deploy
 ```
 
-Then add a custom domain (for example holdnhop.app) to the Worker in the dashboard, and set `window.HH_SHARE_BASE` if share links should point somewhere else.
+`wrangler.toml` has no `[assets]` on purpose for now: the game files aren't served from the Worker yet, the Android app carries its own copy. To serve the web game too, add back `[assets] directory = "../web/dist"` with `binding = "ASSETS"` and `run_worker_first = ["/api/*"]`; the Worker hands every non-API path to it when it's there.
 
 ### API
 
@@ -166,7 +171,7 @@ In a browser, "Send to WhatsApp" is a plain `wa.me` link, so it works everywhere
 
 - **Package:** `com.superapps.holdandhop` (test builds add `.debug`, so they install next to the Play Store app)
 - **minSdk 24, targetSdk 36**, Android Gradle Plugin 8.11.1, Gradle 8.14.3, JDK 17
-- **Version:** 1.4.0 (versionCode 6), set in `android/app/build.gradle.kts`
+- **Version:** 1.4.1 (versionCode 7), set in `android/app/build.gradle.kts`
 
 What the native side adds, through `window.HHNative`:
 
