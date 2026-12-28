@@ -94,16 +94,12 @@ svg.i { width: 1.2em; height: 1.2em; flex: none; stroke: currentColor; fill: non
 
 /* ---------- home ---------- */
 #home { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; justify-content: space-between; }
-.home-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: calc(14px + var(--sat, env(safe-area-inset-top))) 18px 0 14px; }
-/* the name, lettered like a sticker: white letters, ink edge, a hard drop behind */
-.logo { display: block; width: 236px; max-width: 64vw; height: auto; overflow: visible; transform: rotate(-3deg); transform-origin: 20% 60%; }
-.logo text { font-family: var(--display); font-weight: var(--dw); font-size: 84px; letter-spacing: -1px; stroke-linejoin: round; stroke-width: 15px; stroke: var(--ink); }
-.logo .lb { fill: var(--ink); }
-.logo .lf { fill: #fff; paint-order: stroke; }
-.logo .hop { transform-box: fill-box; transform-origin: 50% 100%; animation: hop 5s 1.4s infinite; }
-@keyframes hop { 0%, 78%, 100% { transform: none; } 82% { transform: scale(1.1, 0.8); } 88% { transform: translateY(-0.3em) scale(0.95, 1.08); } 94% { transform: translateY(0) scale(1.06, 0.9); } 97% { transform: scale(0.98, 1.03); } }
+.home-top { position: relative; padding: calc(8px + var(--sat, env(safe-area-inset-top))) 18px 0; }
+.home-top .round { position: absolute; right: 18px; top: calc(14px + var(--sat, env(safe-area-inset-top))); }
+/* the logo is Dinesh's own picture (web/art/logo.png), shown as it is */
+.logo { display: block; width: 212px; max-width: 56vw; height: auto; margin: 0 auto; pointer-events: none; -webkit-user-select: none; user-select: none; }
 /* the last seven days, filled in for the days you played */
-.week { margin: 12px 20px 0; padding: 10px 12px 8px; max-width: 340px; background: #fff; border-radius: 16px; box-shadow: 0 3px 0 rgba(31, 27, 45, 0.16); pointer-events: auto; }
+.week { margin: 6px auto 0; padding: 10px 12px 8px; width: calc(100% - 40px); max-width: 340px; box-sizing: border-box; background: #fff; border-radius: 16px; box-shadow: 0 3px 0 rgba(31, 27, 45, 0.16); pointer-events: auto; }
 .days { display: flex; justify-content: space-between; }
 .days span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--tint); color: var(--ink2); font-family: var(--display); font-weight: var(--dw2); font-size: 14px; line-height: 1; padding-top: 2px; }
 .days span.on { background: var(--accent); color: #fff; }
@@ -219,7 +215,6 @@ select { font: inherit; width: 100%; margin-top: 12px; padding: 12px 14px; borde
 
 /* ---------- the Print look: ink outlines and hard offsets ---------- */
 #app[data-look="print"] { --display: "Rozha One", Georgia, serif; --dw: 400; --dw2: 400; --r: 8px; --ink: #1b1714; --ink2: rgba(27, 23, 20, 0.8); --accent: #d93a2b; --paper: #fff8e8; }
-#app[data-look="print"] .logo text { letter-spacing: 0; font-size: 80px; }
 #app[data-look="print"] .row .btn { font-size: 1em; padding-left: 8px; padding-right: 8px; }
 #app[data-look="print"] .btn:not(.plain), #app[data-look="print"] .round, #app[data-look="print"] #hint, #app[data-look="print"] .group-line, #app[data-look="print"] .week, #app[data-look="print"] .hud-chip { border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
 #app[data-look="print"] .btn.primary { box-shadow: 4px 4px 0 rgba(27, 23, 20, 0.4); }
@@ -229,7 +224,7 @@ select { font: inherit; width: 100%; margin-top: 12px; padding: 12px 14px; borde
 
 /* short phones: a little less of everything, so the game still has room */
 @media (max-height: 700px) {
-  .logo { width: 188px; }
+  .logo { width: 150px; }
   .home-top { padding-top: calc(10px + var(--sat, env(safe-area-inset-top))); }
   .week { margin-top: 6px; padding: 8px 12px 6px; }
   .days span { width: 26px; height: 26px; font-size: 13px; }

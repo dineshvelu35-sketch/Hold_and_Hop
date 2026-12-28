@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="floor">#74CBBD</color>
+    <!-- the backdrop colour of web/public/logo.png, behind the adaptive icon -->
+    <color name="icon_bg">#74D1C1</color>
 </resources>

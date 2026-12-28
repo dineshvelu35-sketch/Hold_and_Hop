@@ -30,6 +30,10 @@ const fontCss = FONTS.map(([family, weight, file]) => {
 const css = readFileSync(join(root, 'src/style.css'), 'utf8');
 let html = readFileSync(join(root, 'index.html'), 'utf8');
 html = html.replace('/*FONTS*/', () => fontCss).replace('/*CSS*/', () => css).replace('/*JS*/', () => js.replace(/<\/script/gi, '<\\/script'));
+// the logo on the home screen travels inside the page too (web/tools/make-logo.py makes it from web/art/logo.png)
+const logo = readFileSync(join(root, 'art/logo-title.webp')).toString('base64');
+if (!html.includes('src="logo-title.webp"')) throw new Error('index.html has no logo-title.webp to fill in');
+html = html.replace('src="logo-title.webp"', () => `src="data:image/webp;base64,${logo}"`);
 
 const out = join(root, 'dist');
 mkdirSync(out, { recursive: true });

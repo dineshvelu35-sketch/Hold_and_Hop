@@ -16,8 +16,9 @@ web/                 The game (plain HTML5 canvas, no dependencies)
   src/share.js       WhatsApp share card
   src/style.css      All the UI styling
   fonts/             Baloo 2, Mukta, Rozha One (Latin subsets, SIL Open Font License)
-  build.mjs          Builds web/dist/index.html (one file, fonts included)
-  tools/             make-icons.mjs, only needed when the app icon changes
+  art/               logo.png (the logo, as Dinesh made it) and logo-title.webp (made from it)
+  build.mjs          Builds web/dist/index.html (one file, fonts and logo included)
+  tools/             make-logo.py, only needed when the logo changes
 worker/              Cloudflare Worker + D1 + KV backend
 android/             The Android app (WebView shell, share, reminder, AdMob)
 test/                node test/sim.test.mjs, node --no-warnings test/worker.test.mjs
@@ -46,6 +47,18 @@ Without the backend the game runs in offline mode. Daily course, practice, score
 - The home screen shows the last seven days and your streak.
 - One "keep going" per run, after a rewarded ad.
 - A new best score gets a shower of marigold petals.
+
+## The logo
+
+The logo is one picture, `web/art/logo.png`, made by Dinesh (28 Dec 2026): Bommi, Raja and Appu peeking over the words HOLD & HOP, with a tile under them. It is used exactly as it is. Nothing is redrawn.
+
+`python3 web/tools/make-logo.py` (needs pillow, numpy, scipy) makes every size from that one file:
+
+- **App icon, whole picture:** `web/public/icon-192.png`, `icon-512.png` and the Android `mipmap-*/ic_launcher.png`.
+- **Android adaptive icon** (Android 8 and up, where the launcher cuts icons into a circle or rounded square): the logo lifted off its teal backdrop and sized so a round launcher never cuts it (`drawable-xxxhdpi/ic_launcher_fg.png`), over the same teal (`icon_bg` in `colors.xml`).
+- **Home screen title:** the same lifted-off logo as `web/art/logo-title.webp`. The build puts it inside the page.
+
+To change the logo, replace `web/art/logo.png` with a square picture and run the script.
 
 ## The tutorial
 
@@ -93,7 +106,7 @@ Each one is built from parts so it can act. The head sits on a spring and nods a
 
 For speed, the body and the five faces are each drawn once and stamped. Only the arms, the dark of the eyes and the earrings are drawn fresh each frame, and those are a few strokes.
 
-**Screens:** the home screen is the game itself, with the doll playing a demo course behind a sticker-style name (white letters, ink edge, hard drop). Under it sits the week strip with your streak. Buttons are in the thumb zone at the bottom. While playing, the score is lettered the same way and a chip shows the perfect streak. Game over is one white sheet with the score, the medal and its progress bar, a preview of the share picture, and three clear actions. Settings and Leaderboard open as a white sheet under a strip of floor, with the doll standing on the edge.
+**Screens:** the home screen is the game itself, with the doll playing a demo course behind the logo. Under it sits the week strip with your streak. Buttons are in the thumb zone at the bottom. While playing, the score is lettered the same way and a chip shows the perfect streak. Game over is one white sheet with the score, the medal and its progress bar, a preview of the share picture, and three clear actions. Settings and Leaderboard open as a white sheet under a strip of floor, with the doll standing on the edge.
 
 **References borrowed from:** Jump Jump (the core mechanic, clean stage, soft shadows), Crossy Road (the home screen is the live game), Monument Valley (flat colour fields that change through the journey), Wordle (one shared daily puzzle with a shareable result), and real objects: Athangudi tiles from Chettinad, Thanjavur dolls (the nodding dancing doll, the roly-poly king and queen pair, the way they are hand-painted in bright colours), a Bharatanatyam costume with its pleated fan, a temple elephant's nettipattam, Sivakasi matchbox labels, an urli with floating flowers.
 
@@ -153,7 +166,7 @@ In a browser, "Send to WhatsApp" is a plain `wa.me` link, so it works everywhere
 
 - **Package:** `com.superapps.holdandhop` (test builds add `.debug`, so they install next to the Play Store app)
 - **minSdk 24, targetSdk 36**, Android Gradle Plugin 8.11.1, Gradle 8.14.3, JDK 17
-- **Version:** 1.3.0 (versionCode 4), set in `android/app/build.gradle.kts`
+- **Version:** 1.3.1 (versionCode 5), set in `android/app/build.gradle.kts`
 
 What the native side adds, through `window.HHNative`:
 
@@ -204,7 +217,7 @@ Not built yet. The same `web/dist/index.html` can go inside a WKWebView app that
 ## Before launch
 
 - Test the APK on real phones (share to WhatsApp, the 7pm reminder, ads, back button, small and large screens).
-- Store screenshots. The app icon is Bommi hopping on a tile; `web/tools/make-icons.mjs` remakes the PNGs if the doll or `web/public/icon.svg` changes.
+- Store screenshots.
 - Privacy policy (AdMob data, plus the chosen name and scores once the leaderboard server is on).
 - Real AdMob ids, upload key, Play listing.
 - Tamil and Hindi text, with Baloo Thambi 2 and Baloo 2's Devanagari.
