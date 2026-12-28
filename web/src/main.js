@@ -478,7 +478,7 @@ function ask(title, text, value) {
     $('askInput').value = value || '';
     $('ask').hidden = false;
     setTimeout(() => $('askInput').focus(), 50);
-    const done = (v) => { $('ask').hidden = true; $('askForm').onsubmit = null; $('askCancel').onclick = null; resolve(v); };
+    const done = (v) => { $('askInput').blur(); $('ask').hidden = true; $('askForm').onsubmit = null; $('askCancel').onclick = null; resolve(v); };
     $('askForm').onsubmit = (e) => { e.preventDefault(); const v = $('askInput').value.trim(); if (v) done(v); };
     $('askCancel').onclick = () => done(null);
   });
@@ -747,6 +747,16 @@ window.__hhBack = () => {
   return true;
 };
 
+// The game's frame must never scroll. The floor behind it is bigger than the screen, so when
+// the keyboard opened, the phone used to scroll the frame to show the text box and leave every
+// screen pushed up after it closed. CSS clip stops that on newer phones; this puts it back on older ones.
+function pinFrame() {
+  for (const el of [document.documentElement, document.body, $('app')]) {
+    el.addEventListener('scroll', () => { if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0; } });
+  }
+  window.addEventListener('scroll', () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); });
+}
+
 // ---------- wiring ----------
 function bind() {
   // the first time, the tutorial comes before the real thing
@@ -820,6 +830,7 @@ function makeGrain() {
 
 async function boot() {
   applySettings();
+  pinFrame();
   bind();
   st.seed = hashSeed('hold-and-hop:' + st.day);
   goHome();

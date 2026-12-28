@@ -171,7 +171,7 @@ In a browser, "Send to WhatsApp" is a plain `wa.me` link, so it works everywhere
 
 - **Package:** `com.superapps.holdandhop` (test builds add `.debug`, so they install next to the Play Store app)
 - **minSdk 24, targetSdk 36**, Android Gradle Plugin 8.11.1, Gradle 8.14.3, JDK 17
-- **Version:** 1.4.1 (versionCode 7), set in `android/app/build.gradle.kts`
+- **Version:** 1.4.2 (versionCode 8), set in `android/app/build.gradle.kts`
 
 What the native side adds, through `window.HHNative`:
 
