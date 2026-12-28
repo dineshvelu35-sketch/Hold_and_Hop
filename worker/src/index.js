@@ -124,6 +124,17 @@ async function submitRun(req, env, me, ctx) {
        best = MAX(best, ?3)`
   ).bind(b.day, me.id, r.score, r.perfects, b.steady ? 1 : 0, now).run();
 
+  // the all-time best: kept in its own small table so the All time board stays quick
+  const oldAll = await env.DB.prepare('SELECT best FROM best_scores WHERE player_id = ?').bind(me.id).first('best');
+  await env.DB.prepare(
+    `INSERT INTO best_scores (player_id, best, day, updated_at) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT (player_id) DO UPDATE SET
+       day = CASE WHEN ?2 > best THEN ?3 ELSE day END,
+       updated_at = CASE WHEN ?2 > best THEN ?4 ELSE updated_at END,
+       best = MAX(best, ?2)`
+  ).bind(me.id, r.score, b.day, now).run();
+  const allBest = Math.max(oldAll == null ? -1 : oldAll, r.score);
+
   const rank = await env.DB.prepare('SELECT COUNT(*) + 1 AS r FROM daily_scores WHERE day = ? AND best > ?').bind(b.day, newBest).first('r');
 
   // where you stand in each of your groups
@@ -139,7 +150,7 @@ async function submitRun(req, env, me, ctx) {
 
   if (r.score > oldBest) ctx.waitUntil(notifyBeaten(env, me, b.day, Math.max(oldBest, 0), r.score).catch(() => {}));
 
-  return json({ score: r.score, best: newBest, newBest: r.score > oldBest, rank, groups });
+  return json({ score: r.score, best: newBest, newBest: r.score > oldBest, allBest, newAllBest: oldAll != null && r.score > oldAll, rank, groups });
 }
 
 // tell group mates who just got overtaken (once a day each)
@@ -159,10 +170,16 @@ async function notifyBeaten(env, me, day, oldBest, newBest) {
   }
 }
 
+// period=day (default): one course. period=all: everyone's best daily course score ever.
 async function leaderboard(url, env, me) {
   const scope = url.searchParams.get('scope') === 'group' ? 'group' : 'global';
+  const period = url.searchParams.get('period') === 'all' ? 'all' : 'day';
   const day = url.searchParams.get('day') || dayKey(Date.now());
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return err(400, 'bad day');
+  // where the scores come from: one course's rows, or the all-time table
+  const from = period === 'all'
+    ? { table: 'best_scores', where: '1 = 1', args: [] }
+    : { table: 'daily_scores', where: 's.day = ?', args: [day] };
   let rows;
   if (scope === 'group') {
     const code = (url.searchParams.get('code') || '').toUpperCase();
@@ -170,33 +187,33 @@ async function leaderboard(url, env, me) {
     const member = await env.DB.prepare('SELECT 1 FROM group_members WHERE code = ? AND player_id = ?').bind(code, me.id).first();
     if (!member) return err(403, 'not in this group');
     rows = (await env.DB.prepare(
-      `SELECT p.id, p.name, s.best AS score FROM group_members m
-         JOIN daily_scores s ON s.player_id = m.player_id AND s.day = ?
+      `SELECT p.id, p.name, s.best AS score, s.day AS on_day FROM group_members m
+         JOIN ${from.table} s ON s.player_id = m.player_id AND ${from.where}
          JOIN players p ON p.id = m.player_id
        WHERE m.code = ? ORDER BY s.best DESC, s.updated_at ASC LIMIT 100`
-    ).bind(day, code).all()).results;
+    ).bind(...from.args, code).all()).results;
   } else {
-    const key = 'top:' + day;
+    const key = period === 'all' ? 'top:all' : 'top:' + day;
     const cached = await env.KV.get(key, 'json');
     if (cached) rows = cached;
     else {
       rows = (await env.DB.prepare(
-        `SELECT p.id, p.name, s.best AS score FROM daily_scores s JOIN players p ON p.id = s.player_id
-         WHERE s.day = ? ORDER BY s.best DESC, s.updated_at ASC LIMIT 100`
-      ).bind(day).all()).results;
-      await env.KV.put(key, JSON.stringify(rows), { expirationTtl: 60 });
+        `SELECT p.id, p.name, s.best AS score, s.day AS on_day FROM ${from.table} s JOIN players p ON p.id = s.player_id
+         WHERE ${from.where} ORDER BY s.best DESC, s.updated_at ASC LIMIT 100`
+      ).bind(...from.args).all()).results;
+      await env.KV.put(key, JSON.stringify(rows), { expirationTtl: period === 'all' ? 300 : 60 });
     }
   }
-  rows = rows.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, score: r.score }));
+  rows = rows.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, score: r.score, day: r.on_day }));
   let mine = null;
   if (me && scope === 'global' && !rows.find((r) => r.id === me.id)) {
-    const s = await env.DB.prepare('SELECT best FROM daily_scores WHERE day = ? AND player_id = ?').bind(day, me.id).first('best');
-    if (s != null) {
-      const rank = await env.DB.prepare('SELECT COUNT(*) + 1 AS r FROM daily_scores WHERE day = ? AND best > ?').bind(day, s).first('r');
-      mine = { rank, id: me.id, name: me.name, score: s };
+    const s = await env.DB.prepare(`SELECT s.best, s.day FROM ${from.table} s WHERE ${from.where} AND s.player_id = ?`).bind(...from.args, me.id).first();
+    if (s) {
+      const rank = await env.DB.prepare(`SELECT COUNT(*) + 1 AS r FROM ${from.table} s WHERE ${from.where} AND s.best > ?`).bind(...from.args, s.best).first('r');
+      mine = { rank, id: me.id, name: me.name, score: s.best, day: s.day };
     }
   }
-  return json({ day, scope, rows, me: mine });
+  return json({ day, scope, period, rows, me: mine });
 }
 
 async function createGroup(req, env, me) {

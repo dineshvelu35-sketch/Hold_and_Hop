@@ -22,6 +22,18 @@ CREATE TABLE IF NOT EXISTS daily_scores (
 );
 CREATE INDEX IF NOT EXISTS idx_scores_day_best ON daily_scores (day, best DESC);
 
+-- one row per player: their best daily course score ever, for the All time board
+CREATE TABLE IF NOT EXISTS best_scores (
+  player_id   TEXT PRIMARY KEY,
+  best        INTEGER NOT NULL,
+  day         TEXT NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_best ON best_scores (best DESC);
+-- safe to run again: fills best_scores from scores saved before it existed
+INSERT OR IGNORE INTO best_scores (player_id, best, day, updated_at)
+  SELECT player_id, best, day, updated_at FROM daily_scores ORDER BY best DESC, updated_at ASC;
+
 CREATE TABLE IF NOT EXISTS groups (
   code        TEXT PRIMARY KEY,
   name        TEXT NOT NULL,

@@ -90,6 +90,21 @@ assert.equal((await call('POST', '/api/groups', { name: 'x' }, { id: velu.id, to
 
 const global = (await call('GET', `/api/leaderboard?scope=global&day=${today.day}`, null, velu)).data;
 assert.equal(global.rows[0].name, 'Amma b');
+// all time: each player's best ever, with the day it was made
+const allG = (await call('GET', `/api/leaderboard?scope=group&period=all&code=${g.code}&day=${today.day}`, null, velu)).data;
+assert.deepEqual(allG.rows.map((r) => [r.name, r.score, r.day]), [['Amma b', r2.score, today.day], ['Velu', r1.score, today.day]]);
+const allI = (await call('GET', `/api/leaderboard?scope=global&period=all&day=${today.day}`, null, stranger)).data;
+assert.equal(allI.period, 'all');
+assert.equal(allI.rows[0].name, 'Amma b');
+// a worse run later doesn't lower the all-time best, a better one raises it
+assert.equal(s3.data.allBest, r1.score);
+const r5 = botRun(today.seed, 40);
+const s5 = await call('POST', '/api/runs', { day: today.day, steady: false, events: r5.events }, velu);
+assert.equal(s5.data.allBest, r5.score);
+assert.equal(s5.data.newAllBest, true);
+kv.clear();
+const allI2 = (await call('GET', `/api/leaderboard?scope=global&period=all&day=${today.day}`, null, velu)).data;
+assert.equal(allI2.rows.find((r) => r.name === 'Velu').score, r5.score);
 const mine = (await call('GET', '/api/groups', null, amma)).data;
 assert.equal(mine.groups[0].name, 'Velu family');
 

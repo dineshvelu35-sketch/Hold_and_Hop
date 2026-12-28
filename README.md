@@ -106,7 +106,7 @@ Each one is built from parts so it can act. The head sits on a spring and nods a
 
 For speed, the body and the five faces are each drawn once and stamped. Only the arms, the dark of the eyes and the earrings are drawn fresh each frame, and those are a few strokes.
 
-**Screens:** the home screen is the game itself, with the doll playing a demo course behind the logo. Under it sits the week strip with your streak. Buttons are in the thumb zone at the bottom. While playing, the score is lettered the same way and a chip shows the perfect streak. Game over is one white sheet with the score, the medal and its progress bar, a preview of the share picture, and three clear actions. Settings and Leaderboard open as a white sheet under a strip of floor, with the doll standing on the edge.
+**Screens:** the home screen is the game itself, with the doll playing a demo course behind the logo. Under it sits the week strip: the last seven days, each with that day's high score under it, your streak, and a Calendar button. Tapping a day or Calendar opens a month calendar of your own scores (high score and medal per day, daily course and practice best, games played, perfect landings), kept on the phone for about a year. Buttons are in the thumb zone at the bottom. While playing, the score is lettered the same way and a chip shows the perfect streak. Game over is one white sheet with the score, the medal and its progress bar, a preview of the share picture, and three clear actions. Settings and Leaderboard open as a white sheet under a strip of floor, with the doll standing on the edge.
 
 **References borrowed from:** Jump Jump (the core mechanic, clean stage, soft shadows), Crossy Road (the home screen is the live game), Monument Valley (flat colour fields that change through the journey), Wordle (one shared daily puzzle with a shareable result), and real objects: Athangudi tiles from Chettinad, Thanjavur dolls (the nodding dancing doll, the roly-poly king and queen pair, the way they are hand-painted in bright colours), a Bharatanatyam costume with its pleated fan, a temple elephant's nettipattam, Sivakasi matchbox labels, an urli with floating flowers.
 
@@ -138,7 +138,7 @@ Then add a custom domain (for example holdnhop.app) to the Worker in the dashboa
 | PATCH | /api/players/me | Change name |
 | PUT | /api/players/me/push | Save the FCM token |
 | POST | /api/runs | `{day, steady, events}`. The server replays the run and stores the real score |
-| GET | /api/leaderboard?scope=group\|global&code=&day= | Top 100 + your rank |
+| GET | /api/leaderboard?scope=group\|global&period=day\|all&code=&day= | Top 100 + your rank. `period=day` is one course (the Today tab), `period=all` is everyone's best daily course score ever, with the day it was made (the All time tab, from the `best_scores` table) |
 | POST | /api/groups | `{name}` -> `{code, name}` |
 | POST | /api/groups/:code/join | Join from a WhatsApp link (`/?g=CODE`) |
 | GET | /api/groups | Your groups |
@@ -166,7 +166,7 @@ In a browser, "Send to WhatsApp" is a plain `wa.me` link, so it works everywhere
 
 - **Package:** `com.superapps.holdandhop` (test builds add `.debug`, so they install next to the Play Store app)
 - **minSdk 24, targetSdk 36**, Android Gradle Plugin 8.11.1, Gradle 8.14.3, JDK 17
-- **Version:** 1.3.1 (versionCode 5), set in `android/app/build.gradle.kts`
+- **Version:** 1.4.0 (versionCode 6), set in `android/app/build.gradle.kts`
 
 What the native side adds, through `window.HHNative`:
 

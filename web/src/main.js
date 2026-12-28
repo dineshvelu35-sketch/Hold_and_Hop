@@ -19,6 +19,8 @@ const st = {
   group: Store.get('group', null),
   mode: 'idle',
   scope: 'group',
+  period: 'day',   // leaderboard: 'day' for today's course, 'all' for best ever
+  calMonth: '', calPick: '',
   hinted: Store.get('hinted', false),
   tut: Store.get('tut', false),   // has this person been through the tutorial?
   target: 0,
@@ -105,6 +107,30 @@ function streak() {
   return { n, today };
 }
 
+// Your high score for each day, by your own calendar, for the week strip and the calendar.
+// b = best of any game, c = best on the daily course, p = best in practice, t = games, f = perfect landings in the best one.
+function hist() { return Store.get('hist', {}); }
+function recordDay(info) {
+  const h = hist(), k = localDay(), e = h[k] || { b: 0, c: 0, p: 0, t: 0, f: 0 };
+  e.t++;
+  if (info.mode === 'daily') { e.c = Math.max(e.c, info.score); e.dc = (e.dc || 0) + 1; } else { e.p = Math.max(e.p, info.score); e.pc = (e.pc || 0) + 1; }
+  if (info.score > e.b || e.t === 1) { e.b = info.score; e.f = info.perfects; }
+  h[k] = e;
+  const keys = Object.keys(h).sort(); // keep a bit over a year
+  for (const old of keys.slice(0, Math.max(0, keys.length - 400))) delete h[old];
+  Store.set('hist', h);
+}
+// best ever on the daily course, the same thing the All time board ranks
+function allBest() {
+  const a = Store.get('allBest', null) || { score: 0, day: '' }, d = daily();
+  if (d.best > a.score) { a.score = d.best; a.day = localDay(); Store.set('allBest', a); }
+  return a;
+}
+function parseDay(k) { const p = k.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function niceDay(k, long) {
+  return parseDay(k).toLocaleDateString('en-IN', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short' });
+}
+
 // Medals, named after the metals in an Indian kitchen.
 const MEDALS = [
   { at: 25, name: 'Iron', a: '#8d929b', b: '#565b64' },
@@ -158,30 +184,35 @@ function avatar(name) {
 
 // ---------- screens ----------
 function show(id) {
-  for (const s of ['home', 'over', 'board', 'settings']) $(s).hidden = s !== id;
+  for (const s of ['home', 'over', 'board', 'settings', 'cal']) $(s).hidden = s !== id;
   const playing = id === null;
   $('hud').hidden = !playing;
   $('btnQuit').hidden = !playing;
   if (!playing) $('hint').hidden = true;
   if (!playing || st.mode !== 'lesson') { $('coach').hidden = true; $('coachDone').hidden = true; $('app').classList.remove('lesson'); }
   game.keysOn = playing;
-  game.paused = id === 'board' || id === 'settings';
+  game.paused = id === 'board' || id === 'settings' || id === 'cal';
 }
 
 function renderHome() {
   const hrs = Math.max(1, Math.round((nextCourseAt(Date.now()) - Date.now()) / 3600e3));
   $('courseLine').textContent = `Course No. ${courseNo(st.day)}, closes in ${plural(hrs, 'hour', 'hours')}`;
-  // the last seven days, with the ones you played filled in
-  const days = new Set(playedDays()), letters = 'SMTWTFS';
+  // the last seven days: the ones you played filled in, each with that day's high score under it
+  const days = new Set(playedDays()), h = hist(), letters = 'SMTWTFS';
   let dots = '';
   for (let k = 6; k >= 0; k--) {
     const dt = new Date(); dt.setDate(dt.getDate() - k);
-    dots += `<span class="${days.has(localDay(k)) ? 'on' : ''}${k === 0 ? ' today' : ''}">${letters[dt.getDay()]}</span>`;
+    const key = localDay(k), e = h[key], on = days.has(key) || !!e;
+    const say = niceDay(key, true) + (e ? `, high score ${e.b}` : on ? ', played' : ', not played');
+    dots += `<button class="dy" data-day="${key}" aria-label="${say}"><span class="${on ? 'on' : ''}${k === 0 ? ' today' : ''}">${letters[dt.getDay()]}</span>`
+      + `<small class="${e ? '' : 'none'}">${e ? e.b : ''}</small></button>`;
   }
-  const s = streak(), d = daily(), m = medalFor(d.best);
+  const s = streak();
   const left = s.n >= 2 ? `${s.n} days in a row` : s.n === 1 && s.today ? 'Day 1 done. See you tomorrow' : 'Play every day to build a streak';
-  const right = d.tries ? `<span class="wk-best">${coin(m, 18)}Best today ${d.best}</span>` : '';
-  $('week').innerHTML = `<div class="days" aria-label="The days you played this week">${dots}</div><p class="wk-text"><b>${left}</b>${right}</p>`;
+  const cal = `<button class="wk-cal" id="btnCal">${CAL_ICON}Calendar</button>`;
+  $('week').innerHTML = `<div class="days" aria-label="This week's high scores">${dots}</div><p class="wk-text"><b>${left}</b>${cal}</p>`;
+  for (const btn of $('week').querySelectorAll('.dy')) btn.onclick = () => { Sound.tap(); openCal(btn.dataset.day); };
+  $('btnCal').onclick = () => { Sound.tap(); openCal(localDay()); };
   $('offlineNote').hidden = navigator.onLine !== false;
   layoutHome();
   renderGroupLine();
@@ -354,6 +385,7 @@ let lastInfo = null;
 async function gameOver(info) {
   lastInfo = info;
   markPlayed();
+  if (info.mode === 'daily' || info.mode === 'practice') recordDay(info);
   Ads.gameOver();
   $('overRank').textContent = '';
   $('btnContinue').hidden = info.continues >= CFG.maxContinues || info.score < 5 || !Ads.canContinue();
@@ -365,6 +397,11 @@ async function gameOver(info) {
       improved = d.best > 0;
       label = improved ? 'New best today' : 'Your first score today';
       d.best = info.score; d.perfects = info.perfects;
+    }
+    const a = allBest();
+    if (info.score > a.score) {
+      if (a.score > 0) { label = 'Your best ever'; improved = true; }
+      Store.set('allBest', { score: info.score, day: localDay() });
     }
     Store.set('daily', d);
     $('overMeta').textContent = `${plural(info.perfects, 'perfect landing', 'perfect landings')}. Best today ${d.best}.`;
@@ -490,26 +527,95 @@ async function newGroup() {
   } catch (e) { toast("Couldn't make the group. Try again in a bit."); }
 }
 
+// ---------- calendar of your own scores ----------
+const CAL_ICON = '<svg class="i" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 3v4M16 3v4"/></svg>';
+function monthKey(dt) { return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0'); }
+function openCal(day) {
+  st.calPick = day;
+  st.calMonth = day.slice(0, 7);
+  show('cal');
+  renderCal();
+}
+function shiftMonth(by) {
+  const p = st.calMonth.split('-');
+  st.calMonth = monthKey(new Date(+p[0], +p[1] - 1 + by, 1));
+  renderCal();
+}
+function renderCal() {
+  const p = st.calMonth.split('-'), y = +p[0], m = +p[1];
+  const first = new Date(y, m - 1, 1), len = new Date(y, m, 0).getDate();
+  const today = localDay(), h = hist(), played = new Set(playedDays());
+  const monthName = first.toLocaleDateString('en-IN', { month: 'long' });
+  $('calMonth').textContent = first.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  // can't go past this month, or back before the first day you played
+  const known = Object.keys(h).concat(playedDays(), [today]).sort();
+  $('calNext').disabled = st.calMonth >= today.slice(0, 7);
+  $('calPrev').disabled = st.calMonth <= known[0].slice(0, 7);
+
+  let cells = '', count = 0, top = null;
+  for (let i = 0; i < first.getDay(); i++) cells += '<span class="c blank"></span>';
+  for (let d = 1; d <= len; d++) {
+    const key = st.calMonth + '-' + String(d).padStart(2, '0'), e = h[key];
+    if (key > today) { cells += `<span class="c later"><span class="n">${d}</span></span>`; continue; }
+    const was = !!e || played.has(key);
+    if (was) count++;
+    if (e && (!top || e.b > top.b)) top = { b: e.b, key };
+    const cls = 'c' + (e ? ' on' : was ? ' on played' : '') + (key === today ? ' today' : '') + (key === st.calPick ? ' pick' : '');
+    const say = niceDay(key, true) + (e ? `, high score ${e.b}` : was ? ', played' : '');
+    cells += `<button class="${cls}" data-day="${key}" aria-label="${say}" aria-pressed="${key === st.calPick}"><span class="n">${d}</span><span class="s">${e ? e.b : was ? 'played' : ''}</span></button>`;
+  }
+  $('calGrid').innerHTML = cells;
+  for (const btn of $('calGrid').querySelectorAll('button')) btn.onclick = () => { Sound.tap(); st.calPick = btn.dataset.day; renderCal(); };
+  $('calSum').textContent = count
+    ? `You played on ${plural(count, 'day', 'days')} in ${monthName}.` + (top ? ` Your best was ${top.b} on ${niceDay(top.key)}.` : '')
+    : `No games in ${monthName}.`;
+
+  // the picked day, in a bit more detail
+  const k = st.calPick, e = h[k], el = $('calDay');
+  const title = `<h4>${niceDay(k, true)}${k === today ? ', today' : ''}</h4>`;
+  if (e) {
+    const md = medalFor(e.b);
+    const line = (label, v) => `<li><span>${label}</span><b>${v}</b></li>`;
+    el.innerHTML = title
+      + `<div class="big">${coin(md, 44)}<b>${e.b}</b><span>High score<small>${md ? md.name + ' medal' : 'No medal'}</small></span></div>`
+      + '<ul>'
+      + line('Daily course', e.dc ? e.c : 'not played')
+      + line('Practice', e.pc ? e.p : 'not played')
+      + line('Games played', e.t)
+      + line('Perfect landings in the best game', e.f)
+      + '</ul>';
+  } else if (played.has(k)) {
+    el.innerHTML = title + "<p>You played this day, but scores for each day are only kept from this update on.</p>";
+  } else {
+    el.innerHTML = title + `<p>${k === today ? "No games yet today. Today's course is waiting for you." : "You didn't play this day."}</p>`;
+  }
+}
+
 // ---------- leaderboard ----------
 const SAMPLE_GROUP = [['Amma', 212], ['Karthik', 187], ['Priya', 96], ['Appa', 54]];
 const SAMPLE_ALL = [['Meena', 1240], ['Rafiq', 1198], ['Joseph', 1105], ['Sunita', 980], ['Balu', 962], ['Harpreet', 915], ['Lakshmi', 870]];
+// for All time, each sample name also gets the day of the best score (days ago)
+const SAMPLE_GROUP_ALL = [['Amma', 486, 3], ['Karthik', 351, 1], ['Priya', 240, 6], ['Appa', 118, 2]];
+const SAMPLE_ALL_ALL = [['Rafiq', 2310, 9], ['Meena', 2196, 4], ['Joseph', 1870, 12], ['Harpreet', 1655, 2], ['Sunita', 1502, 7], ['Balu', 1390, 15], ['Lakshmi', 1288, 5]];
 
 function openBoard(scope) {
   st.scope = scope || st.scope;
   show('board');
-  for (const b of document.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.scope === st.scope);
+  for (const b of document.querySelectorAll('.seg button')) { b.classList.toggle('on', b.dataset.scope === st.scope); b.setAttribute('aria-selected', b.dataset.scope === st.scope); }
+  for (const b of document.querySelectorAll('.tabs button')) { b.classList.toggle('on', b.dataset.period === st.period); b.setAttribute('aria-selected', b.dataset.period === st.period); }
   loadBoard();
 }
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function row(r, me) {
-  return `<li class="${me ? 'me ' : ''}${r.rank <= 3 ? 'r' + r.rank : ''}"><span class="rk">${r.rank}</span>${avatar(r.name)}<span class="nm">${escapeHtml(r.name)}${me && r.name !== 'You' ? ' (you)' : ''}</span><span class="pt">${r.score}</span></li>`;
+  const when = st.period === 'all' && r.day ? `<small>Best on ${niceDay(r.day)}</small>` : '';
+  return `<li class="${me ? 'me ' : ''}${r.rank <= 3 ? 'r' + r.rank : ''}"><span class="rk">${r.rank}</span>${avatar(r.name)}<span class="nm">${escapeHtml(r.name)}${me && r.name !== 'You' ? ' (you)' : ''}${when}</span><span class="pt">${r.score}</span></li>`;
 }
 
 async function loadBoard() {
   const list = $('boardList'), note = $('boardNote'), pick = $('groupPick'), inv = $('btnInvite');
   list.innerHTML = ''; note.textContent = ''; $('sampleNote').hidden = true;
-  const isGroup = st.scope === 'group';
+  const isGroup = st.scope === 'group', allTime = st.period === 'all';
   $('groupActions').hidden = !isGroup;
   pick.hidden = !(isGroup && st.groups.length > 1);
   if (!pick.hidden) {
@@ -521,18 +627,20 @@ async function loadBoard() {
   $('btnNewGroup').hidden = !st.group;
 
   if (!st.online) {
-    const d = daily(), name = Store.get('name', '') || 'You';
-    let rows = d.tries ? [[name, d.best, true]] : [];
+    const d = daily(), a = allBest(), name = Store.get('name', '') || 'You';
+    let rows = allTime ? (a.score ? [[name, a.score, true, a.day]] : []) : (d.tries ? [[name, d.best, true]] : []);
     if (inFrame()) { // preview only: show what a full board looks like
-      rows = rows.concat((isGroup ? SAMPLE_GROUP : SAMPLE_ALL).map((r) => [r[0], r[1], false]));
+      const sample = allTime ? (isGroup ? SAMPLE_GROUP_ALL : SAMPLE_ALL_ALL) : (isGroup ? SAMPLE_GROUP : SAMPLE_ALL);
+      rows = rows.concat(sample.map((r) => [r[0], r[1], false, r[2] != null ? localDay(r[2]) : '']));
       $('sampleNote').hidden = false;
     } else {
+      const own = allTime ? 'Only your own best ever shows for now.' : 'Only your own score shows for now.';
       note.textContent = navigator.onLine === false
-        ? 'The leaderboard needs the internet. Only your own score shows for now.'
-        : "The family leaderboard isn't switched on yet. Only your own score shows for now.";
+        ? 'The leaderboard needs the internet. ' + own
+        : "The family leaderboard isn't switched on yet. " + own;
     }
     rows.sort((p, q) => q[1] - p[1]);
-    list.innerHTML = rows.map((r, i) => row({ rank: i + 1, name: r[0], score: r[1] }, r[2])).join('');
+    list.innerHTML = rows.map((r, i) => row({ rank: i + 1, name: r[0], score: r[1], day: r[3] }, r[2])).join('');
     return;
   }
   if (isGroup && !st.group) {
@@ -541,11 +649,14 @@ async function loadBoard() {
   }
   note.textContent = 'Loading...';
   try {
-    const b = await Api.board(st.scope, isGroup ? st.group.code : '', st.day);
+    const want = st.period + st.scope;
+    const b = await Api.board(st.scope, isGroup ? st.group.code : '', st.day, st.period);
+    if (want !== st.period + st.scope) return; // they switched tabs while this was loading
     const me = Store.get('me', {});
     list.innerHTML = b.rows.map((r) => row(r, r.id === me.id)).join('');
     if (b.me && !b.rows.find((r) => r.id === me.id)) list.innerHTML += row(b.me, true);
-    note.textContent = b.rows.length ? `Course No. ${courseNo(st.day)}. Scores start fresh when the next course opens at 7pm.` : 'Nobody has played today yet. Be the first!';
+    if (allTime) note.textContent = b.rows.length ? "Each person's best score ever on the daily course. Practice games don't count." : 'No scores yet. Play the daily course to get on the board.';
+    else note.textContent = b.rows.length ? `Course No. ${courseNo(st.day)}. Scores start fresh when the next course opens at 7pm.` : 'Nobody has played today yet. Be the first!';
   } catch (e) { note.textContent = "Couldn't load the leaderboard. Try again in a bit."; }
 }
 
@@ -649,6 +760,9 @@ function bind() {
   $('btnQuit').onclick = () => goHome();
   for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => goHome();
   for (const b of document.querySelectorAll('.seg button')) b.onclick = () => openBoard(b.dataset.scope);
+  for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { st.period = b.dataset.period; openBoard(); };
+  $('calPrev').onclick = () => shiftMonth(-1);
+  $('calNext').onclick = () => shiftMonth(1);
   $('groupPick').onchange = (e) => { const g = st.groups.find((x) => x.code === e.target.value); if (g) { setGroup(g); loadBoard(); } };
   $('btnInvite').onclick = (e) => { if (!st.group) { e.preventDefault(); newGroup(); } };
   $('btnNewGroup').onclick = () => newGroup();

@@ -117,7 +117,11 @@
       <span class="page-doll"></span>
     </header>
     <div class="inner">
-      <div class="seg" role="tablist">
+      <div class="tabs" role="tablist" aria-label="Which scores">
+        <button data-period="day" class="on" role="tab">Today</button>
+        <button data-period="all" role="tab">All time</button>
+      </div>
+      <div class="seg" role="tablist" aria-label="Who">
         <button data-scope="group" class="on" role="tab">My group</button>
         <button data-scope="global" role="tab">All India</button>
       </div>
@@ -129,6 +133,25 @@
         <a class="btn wa" id="btnInvite" href="https://wa.me/" target="_blank" rel="noopener">Invite family on WhatsApp</a>
         <button class="btn plain" id="btnNewGroup">Make a new group</button>
       </div>
+    </div>
+  </section>
+
+  <section id="cal" class="page" hidden>
+    <header class="page-head">
+      <button class="round" data-close aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="m14.500 5-7 7 7 7"/></svg></button>
+      <h2>Your scores</h2>
+      <span class="page-doll"></span>
+    </header>
+    <div class="inner">
+      <div class="cal-nav">
+        <button class="round small" id="calPrev" aria-label="Last month"><svg class="i" viewBox="0 0 24 24"><path d="m14.500 5-7 7 7 7"/></svg></button>
+        <h3 id="calMonth" aria-live="polite"></h3>
+        <button class="round small" id="calNext" aria-label="Next month"><svg class="i" viewBox="0 0 24 24"><path d="m9.500 5 7 7-7 7"/></svg></button>
+      </div>
+      <div class="cal-grid cal-wd" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+      <div class="cal-grid" id="calGrid"></div>
+      <p class="cal-sum" id="calSum"></p>
+      <div class="cal-day" id="calDay" aria-live="polite"></div>
     </div>
   </section>
 
