@@ -53,7 +53,7 @@ export const Api = {
   },
 
   submit(day, steady, events) { return this._req('POST', '/api/runs', { day, steady, events, v: 1 }, 10000); },
-  board(scope, code, day, period) { return this._req('GET', `/api/leaderboard?scope=${scope}&period=${period || 'day'}&day=${day}${code ? '&code=' + encodeURIComponent(code) : ''}`); },
+  board(scope, code, day, period, country) { return this._req('GET', `/api/leaderboard?scope=${scope}&period=${period || 'day'}&day=${day}${code ? '&code=' + encodeURIComponent(code) : ''}${country ? '&country=' + country : ''}`); },
   createGroup(name) { return this._req('POST', '/api/groups', { name }); },
   joinGroup(code) { return this._req('POST', '/api/groups/' + encodeURIComponent(code) + '/join', {}); },
   myGroups() { return this._req('GET', '/api/groups'); },

@@ -22,18 +22,22 @@ const env = {
   DB: { prepare: (sql) => stmt(sql), async batch(list) { for (const s of list) await s.run(); } },
 };
 const ctx = { waitUntil() {} };
-async function call(method, path, body, who) {
+// `from` is the country Cloudflare would see the request coming from (req.cf.country)
+async function call(method, path, body, who, from) {
   const headers = { 'content-type': 'application/json' };
   if (who) headers.authorization = `Bearer ${who.id}.${who.token}`;
-  const res = await worker.fetch(new Request('https://x.test' + path, { method, headers, body: body ? JSON.stringify(body) : undefined }), env, ctx);
+  const req = new Request('https://x.test' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (from) Object.defineProperty(req, 'cf', { value: { country: from } });
+  const res = await worker.fetch(req, env, ctx);
   const type = res.headers.get('content-type') || '';
   return { status: res.status, data: type.includes('json') ? await res.json() : await res.text() };
 }
 
-const today = (await call('GET', '/api/today')).data;
+const today = (await call('GET', '/api/today', null, null, 'SG')).data;
+assert.equal(today.country, 'SG');
 assert.ok(today.day && Number.isInteger(today.seed));
 
-const amma = (await call('POST', '/api/players', { name: '  Amma <b> ' })).data;
+const amma = (await call('POST', '/api/players', { name: '  Amma <b> ' }, null, 'IN')).data;
 const velu = (await call('POST', '/api/players', { name: 'Velu' })).data;
 assert.equal(amma.name, 'Amma b');
 
@@ -54,13 +58,13 @@ function botRun(seed, jumps, holdFactor = 1) {
 }
 
 const r1 = botRun(today.seed, 20);
-const s1 = await call('POST', '/api/runs', { day: today.day, steady: false, events: r1.events }, velu);
+const s1 = await call('POST', '/api/runs', { day: today.day, steady: false, events: r1.events }, velu, 'SG');
 assert.equal(s1.status, 200, JSON.stringify(s1.data));
 assert.equal(s1.data.score, r1.score);
 assert.deepEqual(s1.data.groups[0], { code: g.code, name: 'Velu family', rank: 1, of: 1 });
 
 const r2 = botRun(today.seed, 30);
-const s2 = await call('POST', '/api/runs', { day: today.day, steady: false, events: r2.events }, amma);
+const s2 = await call('POST', '/api/runs', { day: today.day, steady: false, events: r2.events }, amma, 'IN');
 assert.equal(s2.data.groups[0].rank, 1);
 assert.equal(s2.data.groups[0].of, 2);
 
@@ -106,6 +110,18 @@ const allI2 = (await call('GET', `/api/leaderboard?scope=global&period=all&day=$
 assert.equal(allI2.rows.find((r) => r.name === 'Velu').score, r5.score);
 const mine = (await call('GET', '/api/groups', null, amma)).data;
 assert.equal(mine.groups[0].name, 'Velu family');
+
+// country boards: Velu plays from Singapore, Amma from India; Everyone has both
+assert.equal(s1.data.country, 'SG'); assert.equal(s1.data.countryRank, 1);
+assert.equal(s2.data.countryRank, 1);
+const sg = (await call('GET', `/api/leaderboard?scope=country&day=${today.day}`, null, velu, 'SG')).data;
+assert.deepEqual([sg.country, sg.rows.map((r) => r.name)], ['SG', ['Velu']]);
+const inAll = (await call('GET', `/api/leaderboard?scope=country&country=IN&period=all&day=${today.day}`, null, velu, 'SG')).data;
+assert.deepEqual(inAll.rows.map((r) => r.name), ['Amma b']);
+const world = (await call('GET', `/api/leaderboard?scope=global&day=${today.day}`)).data;
+assert.deepEqual(world.rows.map((r) => r.name).sort(), ['Amma b', 'Velu']);
+const nowhere = (await call('GET', `/api/leaderboard?scope=country&day=${today.day}`)).data;
+assert.equal(nowhere.rows.length, 0);
 
 // the invite page a WhatsApp link opens
 const inv = await call('GET', `/?g=${g.code.toLowerCase()}`);

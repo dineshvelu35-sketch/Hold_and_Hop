@@ -44,6 +44,12 @@ async function seedFor(env, day) {
   return ((sig[0] << 24) | (sig[1] << 16) | (sig[2] << 8) | sig[3]) >>> 0;
 }
 
+// the visitor's country, from Cloudflare (two letters, like IN or SG), or '' when unknown
+function countryOf(req) {
+  const c = req && req.cf && req.cf.country;
+  return typeof c === 'string' && /^[A-Z]{2}$/.test(c) && c !== 'XX' && c !== 'T1' ? c : '';
+}
+
 function courseNo(day) { return Math.max(1, Math.round((Date.parse(day) - Date.parse(LAUNCH_DAY)) / 86400e3) + 1); }
 function courseOpenedAt(day) { return Date.parse(day + 'T13:30:00Z'); } // 7pm IST
 
@@ -51,7 +57,7 @@ async function auth(req, env) {
   const h = req.headers.get('authorization') || '';
   const m = h.match(/^Bearer ([a-f0-9]{32})\.([a-f0-9]{64})$/);
   if (!m) return null;
-  const row = await env.DB.prepare('SELECT id, name, token_hash FROM players WHERE id = ?').bind(m[1]).first();
+  const row = await env.DB.prepare('SELECT id, name, token_hash, country FROM players WHERE id = ?').bind(m[1]).first();
   if (!row || row.token_hash !== await sha256(m[2])) return null;
   return row;
 }
@@ -65,10 +71,10 @@ async function body(req) {
 }
 
 // ---------- routes ----------
-async function today(env) {
+async function today(req, env) {
   const now = Date.now();
   const day = dayKey(now);
-  return json({ day, seed: await seedFor(env, day), course: courseNo(day), nextAt: nextCourseAt(now), sim: SIM_VERSION });
+  return json({ day, seed: await seedFor(env, day), course: courseNo(day), nextAt: nextCourseAt(now), sim: SIM_VERSION, country: countryOf(req) });
 }
 
 async function createPlayer(req, env) {
@@ -76,8 +82,8 @@ async function createPlayer(req, env) {
   const name = cleanName(b.name);
   if (!name) return err(400, 'name needed');
   const id = randomHex(16), token = randomHex(32);
-  await env.DB.prepare('INSERT INTO players (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)')
-    .bind(id, name, await sha256(token), Date.now()).run();
+  await env.DB.prepare('INSERT INTO players (id, name, token_hash, created_at, country) VALUES (?, ?, ?, ?, ?)')
+    .bind(id, name, await sha256(token), Date.now(), countryOf(req) || null).run();
   return json({ id, token, name }, 201);
 }
 
@@ -138,6 +144,12 @@ async function submitRun(req, env, me, ctx) {
   const allBest = Math.max(oldAll == null ? -1 : oldAll, r.score);
 
   const rank = await env.DB.prepare('SELECT COUNT(*) + 1 AS r FROM daily_scores WHERE day = ? AND best > ?').bind(b.day, newBest).first('r');
+  // the country board goes by where they play from now (someone visiting Singapore counts there for the trip)
+  const country = countryOf(req) || me.country || '';
+  if (country && country !== me.country) await env.DB.prepare('UPDATE players SET country = ? WHERE id = ?').bind(country, me.id).run();
+  const countryRank = country ? await env.DB.prepare(
+    'SELECT COUNT(*) + 1 AS r FROM daily_scores s JOIN players p ON p.id = s.player_id WHERE s.day = ? AND s.best > ? AND p.country = ?'
+  ).bind(b.day, newBest, country).first('r') : null;
 
   // where you stand in each of your groups
   const groups = (await env.DB.prepare(
@@ -152,7 +164,7 @@ async function submitRun(req, env, me, ctx) {
 
   if (r.score > oldBest) ctx.waitUntil(notifyBeaten(env, me, b.day, Math.max(oldBest, 0), r.score).catch(() => {}));
 
-  return json({ score: r.score, best: newBest, newBest: r.score > oldBest, allBest, newAllBest: oldAll != null && r.score > oldAll, rank, groups });
+  return json({ score: r.score, best: newBest, newBest: r.score > oldBest, allBest, newAllBest: oldAll != null && r.score > oldAll, rank, country, countryRank, groups });
 }
 
 // tell group mates who just got overtaken (once a day each)
@@ -172,16 +184,26 @@ async function notifyBeaten(env, me, day, oldBest, newBest) {
   }
 }
 
-// period=day (default): one course. period=all: everyone's best daily course score ever.
-async function leaderboard(url, env, me) {
-  const scope = url.searchParams.get('scope') === 'group' ? 'group' : 'global';
+// scope=group: one family group. scope=country: one country (country=SG, else the visitor's own).
+// scope=global: everyone. period=day (default): one course. period=all: everyone's best daily course score ever.
+async function leaderboard(url, env, me, req) {
+  const want = url.searchParams.get('scope');
+  const scope = want === 'group' || want === 'country' ? want : 'global';
   const period = url.searchParams.get('period') === 'all' ? 'all' : 'day';
   const day = url.searchParams.get('day') || dayKey(Date.now());
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return err(400, 'bad day');
-  // where the scores come from: one course's rows, or the all-time table
-  const from = period === 'all'
-    ? { table: 'best_scores', where: '1 = 1', args: [] }
-    : { table: 'daily_scores', where: 's.day = ?', args: [day] };
+  let country = '';
+  if (scope === 'country') {
+    country = (url.searchParams.get('country') || '').toUpperCase();
+    if (!/^[A-Z]{2}$/.test(country)) country = countryOf(req) || (me && me.country) || '';
+    if (!country) return json({ day, scope, period, country, rows: [], me: null });
+  }
+  // where the scores come from: one course's rows, or the all-time table; plus the country filter
+  const where = [], args = [];
+  if (period === 'day') { where.push('s.day = ?'); args.push(day); }
+  if (country) { where.push('p.country = ?'); args.push(country); }
+  const table = period === 'all' ? 'best_scores' : 'daily_scores';
+  const cond = where.length ? where.join(' AND ') : '1 = 1';
   let rows;
   if (scope === 'group') {
     const code = (url.searchParams.get('code') || '').toUpperCase();
@@ -190,32 +212,32 @@ async function leaderboard(url, env, me) {
     if (!member) return err(403, 'not in this group');
     rows = (await env.DB.prepare(
       `SELECT p.id, p.name, s.best AS score, s.day AS on_day FROM group_members m
-         JOIN ${from.table} s ON s.player_id = m.player_id AND ${from.where}
+         JOIN ${table} s ON s.player_id = m.player_id
          JOIN players p ON p.id = m.player_id
-       WHERE m.code = ? ORDER BY s.best DESC, s.updated_at ASC LIMIT 100`
-    ).bind(...from.args, code).all()).results;
+       WHERE m.code = ? AND ${cond} ORDER BY s.best DESC, s.updated_at ASC LIMIT 100`
+    ).bind(code, ...args).all()).results;
   } else {
-    const key = period === 'all' ? 'top:all' : 'top:' + day;
+    const key = ['top', period === 'all' ? 'all' : day, country || 'world'].join(':');
     const cached = await cacheGet(key);
     if (cached) rows = cached;
     else {
       rows = (await env.DB.prepare(
-        `SELECT p.id, p.name, s.best AS score, s.day AS on_day FROM ${from.table} s JOIN players p ON p.id = s.player_id
-         WHERE ${from.where} ORDER BY s.best DESC, s.updated_at ASC LIMIT 100`
-      ).bind(...from.args).all()).results;
+        `SELECT p.id, p.name, s.best AS score, s.day AS on_day FROM ${table} s JOIN players p ON p.id = s.player_id
+         WHERE ${cond} ORDER BY s.best DESC, s.updated_at ASC LIMIT 100`
+      ).bind(...args).all()).results;
       await cachePut(key, rows, period === 'all' ? 300 : 60);
     }
   }
   rows = rows.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, score: r.score, day: r.on_day }));
   let mine = null;
-  if (me && scope === 'global' && !rows.find((r) => r.id === me.id)) {
-    const s = await env.DB.prepare(`SELECT s.best, s.day FROM ${from.table} s WHERE ${from.where} AND s.player_id = ?`).bind(...from.args, me.id).first();
+  if (me && scope !== 'group' && !rows.find((r) => r.id === me.id)) {
+    const s = await env.DB.prepare(`SELECT s.best, s.day FROM ${table} s JOIN players p ON p.id = s.player_id WHERE ${cond} AND s.player_id = ?`).bind(...args, me.id).first();
     if (s) {
-      const rank = await env.DB.prepare(`SELECT COUNT(*) + 1 AS r FROM ${from.table} s WHERE ${from.where} AND s.best > ?`).bind(...from.args, s.best).first('r');
+      const rank = await env.DB.prepare(`SELECT COUNT(*) + 1 AS r FROM ${table} s JOIN players p ON p.id = s.player_id WHERE ${cond} AND s.best > ?`).bind(...args, s.best).first('r');
       mine = { rank, id: me.id, name: me.name, score: s.best, day: s.day };
     }
   }
-  return json({ day, scope, period, rows, me: mine });
+  return json({ day, scope, period, country, rows, me: mine });
 }
 
 async function createGroup(req, env, me) {
@@ -257,9 +279,9 @@ async function myGroups(env, me) {
 async function api(req, env, ctx, url) {
   const path = url.pathname, method = req.method;
   if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-  if (path === '/api/today' && method === 'GET') return today(env);
+  if (path === '/api/today' && method === 'GET') return today(req, env);
   if (path === '/api/players' && method === 'POST') return createPlayer(req, env);
-  if (path === '/api/leaderboard' && method === 'GET') return leaderboard(url, env, await auth(req, env));
+  if (path === '/api/leaderboard' && method === 'GET') return leaderboard(url, env, await auth(req, env), req);
 
   const me = await auth(req, env);
   if (!me) return err(401, 'sign in first');

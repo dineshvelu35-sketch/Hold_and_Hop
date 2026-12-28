@@ -143,7 +143,7 @@ npx wrangler deploy
 | PATCH | /api/players/me | Change name |
 | PUT | /api/players/me/push | Save the FCM token |
 | POST | /api/runs | `{day, steady, events}`. The server replays the run and stores the real score |
-| GET | /api/leaderboard?scope=group\|global&period=day\|all&code=&day= | Top 100 + your rank. `period=day` is one course (the Today tab), `period=all` is everyone's best daily course score ever, with the day it was made (the All time tab, from the `best_scores` table) |
+| GET | /api/leaderboard?scope=group\|country\|global&period=day\|all&code=&country=&day= | Top 100 + your rank. `scope=country` is one country (the `country` you pass, else where the request comes from, from Cloudflare's `cf.country`); players keep the country they last played a daily course from. `scope=global` is everyone, shown as "Everyone". `period=day` is one course (the Today tab), `period=all` is everyone's best daily course score ever, with the day it was made (the All time tab, from the `best_scores` table) |
 | POST | /api/groups | `{name}` -> `{code, name}` |
 | POST | /api/groups/:code/join | Join from a WhatsApp link (`/?g=CODE`) |
 | GET | /api/groups | Your groups |
@@ -171,7 +171,7 @@ In a browser, "Send to WhatsApp" is a plain `wa.me` link, so it works everywhere
 
 - **Package:** `com.superapps.holdandhop` (test builds add `.debug`, so they install next to the Play Store app)
 - **minSdk 24, targetSdk 36**, Android Gradle Plugin 8.11.1, Gradle 8.14.3, JDK 17
-- **Version:** 1.4.2 (versionCode 8), set in `android/app/build.gradle.kts`
+- **Version:** 1.5.0 (versionCode 9), set in `android/app/build.gradle.kts`
 
 What the native side adds, through `window.HHNative`:
 

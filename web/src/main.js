@@ -20,6 +20,7 @@ const st = {
   mode: 'idle',
   scope: 'group',
   period: 'day',   // leaderboard: 'day' for today's course, 'all' for best ever
+  country: Store.get('country', '') || guessCountry(),   // two letters; the server says for sure once online
   calMonth: '', calPick: '',
   hinted: Store.get('hinted', false),
   tut: Store.get('tut', false),   // has this person been through the tutorial?
@@ -79,6 +80,32 @@ function applySettings() {
   if (game.dollName !== s.doll) game.setDoll(s.doll);
   if (fresh) pageDolls();
 }
+
+// ---------- country and local time ----------
+// Until the server says where the phone is, a rough guess from its time zone. Only used for the label.
+function guessCountry() {
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  const map = { 'Asia/Kolkata': 'IN', 'Asia/Calcutta': 'IN', 'Asia/Singapore': 'SG', 'Asia/Kuala_Lumpur': 'MY', 'Asia/Dubai': 'AE', 'Asia/Colombo': 'LK', 'Europe/London': 'GB', 'Asia/Qatar': 'QA', 'Asia/Riyadh': 'SA', 'Australia/Sydney': 'AU', 'Australia/Melbourne': 'AU', 'America/Toronto': 'CA' };
+  return map[tz] || (tz.indexOf('America/') === 0 ? 'US' : 'IN');
+}
+function countryName(code) {
+  if (!code) return 'your country';
+  try { const n = new Intl.DisplayNames(['en'], { type: 'region' }).of(code); if (n && n !== code) return n; } catch (e) {}
+  return { IN: 'India', SG: 'Singapore', MY: 'Malaysia', AE: 'UAE', LK: 'Sri Lanka', US: 'USA', GB: 'UK' }[code] || code;
+}
+// the country tab: "All India", "All Singapore", or just the name when it's long
+function countryTab(code) {
+  const short = { AE: 'UAE', GB: 'UK', US: 'USA' }[code];
+  const n = short || countryName(code);
+  return n.length <= 6 ? 'All ' + n : n;
+}
+// The new course opens at 7pm India time everywhere. This says when that is on this phone: "7pm", "9:30pm".
+function courseTime() {
+  const d = new Date(nextCourseAt(Date.now())), h = d.getHours(), m = d.getMinutes();
+  return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? 'am' : 'pm');
+}
+function showCourseTime() { for (const el of document.querySelectorAll('.ctime')) el.textContent = courseTime(); }
 
 // ---------- today's numbers ----------
 function daily() {
@@ -425,7 +452,8 @@ async function gameOver(info) {
       const r = await Api.submit(st.day, info.steady, info.events);
       const g = r.groups && r.groups[0];
       if (g) $('overRank').textContent = `You're ${ordinal(g.rank)} of ${g.of} in ${g.name} today.`;
-      else if (r.rank) $('overRank').textContent = `You're ${ordinal(r.rank)} in India today.`;
+      else if (r.countryRank && r.country) $('overRank').textContent = `You're ${ordinal(r.countryRank)} in ${countryName(r.country)} today.`;
+      else if (r.rank) $('overRank').textContent = `You're ${ordinal(r.rank)} of everyone today.`;
     } catch (e) {
       $('overRank').textContent = "Couldn't send the score right now. It's saved on this phone.";
     }
@@ -600,6 +628,9 @@ function renderCal() {
 const SAMPLE_GROUP = [['Amma', 212], ['Karthik', 187], ['Priya', 96], ['Appa', 54]];
 const SAMPLE_ALL = [['Meena', 1240], ['Rafiq', 1198], ['Joseph', 1105], ['Sunita', 980], ['Balu', 962], ['Harpreet', 915], ['Lakshmi', 870]];
 // for All time, each sample name also gets the day of the best score (days ago)
+// Everyone: family abroad shows up here too
+const SAMPLE_WORLD = [['Meena', 1240], ['Wei Ling', 1215], ['Rafiq', 1198], ['Joseph', 1105], ['Arjun (Dubai)', 1010], ['Sunita', 980], ['Harpreet', 915]];
+const SAMPLE_WORLD_ALL = [['Rafiq', 2310], ['Wei Ling', 2240], ['Meena', 2196], ['Joseph', 1870], ['Harpreet', 1655], ['Arjun (Dubai)', 1580], ['Sunita', 1502]].map((r, i) => [r[0], r[1], [9, 3, 4, 12, 2, 6, 7][i]]);
 const SAMPLE_GROUP_ALL = [['Amma', 486, 3], ['Karthik', 351, 1], ['Priya', 240, 6], ['Appa', 118, 2]];
 const SAMPLE_ALL_ALL = [['Rafiq', 2310, 9], ['Meena', 2196, 4], ['Joseph', 1870, 12], ['Harpreet', 1655, 2], ['Sunita', 1502, 7], ['Balu', 1390, 15], ['Lakshmi', 1288, 5]];
 
@@ -608,6 +639,7 @@ function openBoard(scope) {
   show('board');
   for (const b of document.querySelectorAll('.seg button')) { b.classList.toggle('on', b.dataset.scope === st.scope); b.setAttribute('aria-selected', b.dataset.scope === st.scope); }
   for (const b of document.querySelectorAll('.tabs button')) { b.classList.toggle('on', b.dataset.period === st.period); b.setAttribute('aria-selected', b.dataset.period === st.period); }
+  $('segCountry').textContent = countryTab(st.country);
   loadBoard();
 }
 
@@ -635,7 +667,7 @@ async function loadBoard() {
     const d = daily(), a = allBest(), name = Store.get('name', '') || 'You';
     let rows = allTime ? (a.score ? [[name, a.score, true, a.day]] : []) : (d.tries ? [[name, d.best, true]] : []);
     if (inFrame()) { // preview only: show what a full board looks like
-      const sample = allTime ? (isGroup ? SAMPLE_GROUP_ALL : SAMPLE_ALL_ALL) : (isGroup ? SAMPLE_GROUP : SAMPLE_ALL);
+      const sample = isGroup ? (allTime ? SAMPLE_GROUP_ALL : SAMPLE_GROUP) : st.scope === 'global' ? (allTime ? SAMPLE_WORLD_ALL : SAMPLE_WORLD) : (allTime ? SAMPLE_ALL_ALL : SAMPLE_ALL);
       rows = rows.concat(sample.map((r) => [r[0], r[1], false, r[2] != null ? localDay(r[2]) : '']));
       $('sampleNote').hidden = false;
     } else {
@@ -655,13 +687,13 @@ async function loadBoard() {
   note.textContent = 'Loading...';
   try {
     const want = st.period + st.scope;
-    const b = await Api.board(st.scope, isGroup ? st.group.code : '', st.day, st.period);
+    const b = await Api.board(st.scope, isGroup ? st.group.code : '', st.day, st.period, st.scope === 'country' ? st.country : '');
     if (want !== st.period + st.scope) return; // they switched tabs while this was loading
     const me = Store.get('me', {});
     list.innerHTML = b.rows.map((r) => row(r, r.id === me.id)).join('');
     if (b.me && !b.rows.find((r) => r.id === me.id)) list.innerHTML += row(b.me, true);
     if (allTime) note.textContent = b.rows.length ? "Each person's best score ever on the daily course. Practice games don't count." : 'No scores yet. Play the daily course to get on the board.';
-    else note.textContent = b.rows.length ? `Course No. ${courseNo(st.day)}. Scores start fresh when the next course opens at 7pm.` : 'Nobody has played today yet. Be the first!';
+    else note.textContent = b.rows.length ? `Course No. ${courseNo(st.day)}. Scores start fresh when the next course opens at ${courseTime()}.` : 'Nobody has played today yet. Be the first!';
   } catch (e) { note.textContent = "Couldn't load the leaderboard. Try again in a bit."; }
 }
 
@@ -720,10 +752,10 @@ async function setRemind(on) {
     } catch (e) {}
     return;
   }
-  if (on) toast('Reminders work in the Android and iPhone app. Here in the browser, just come back at 7pm.', 3800);
+  if (on) toast(`Reminders work in the Android and iPhone app. Here in the browser, just come back at ${courseTime()}.`, 3800);
 }
 // the app calls this once the reminder is really set (after the phone's permission question, if any)
-window.__hhRemindSet = (on) => { if (on) toast("Done. You'll get one message at 7pm, nothing more.", 3200); };
+window.__hhRemindSet = (on) => { if (on) toast(`Done. You'll get one message at ${courseTime()}, nothing more.`, 3200); };
 // the app calls this when the player says no to the phone's notification question
 window.__hhRemindDenied = () => {
   st.settings.remind = false; saveSettings();
@@ -770,7 +802,7 @@ function bind() {
   $('btnSkip').onclick = () => { Sound.tap(); afterLesson(); };
   $('btnReady').onclick = () => { Sound.tap(); afterLesson(); };
   $('btnTutorial').onclick = () => { Sound.tap(); startLesson('daily'); };
-  $('btnBoard').onclick = () => { Sound.tap(); openBoard(st.group || !st.online ? 'group' : 'global'); };
+  $('btnBoard').onclick = () => { Sound.tap(); openBoard(st.group || !st.online ? 'group' : 'country'); };
   $('btnSettings').onclick = () => { Sound.tap(); openSettings(); };
   $('btnQuit').onclick = () => goHome();
   for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => goHome();
@@ -831,6 +863,7 @@ function makeGrain() {
 async function boot() {
   applySettings();
   pinFrame();
+  showCourseTime();
   bind();
   st.seed = hashSeed('hold-and-hop:' + st.day);
   goHome();
@@ -844,6 +877,7 @@ async function boot() {
   const t = (inFrame() || location.protocol === 'file:') && !Api.base ? null : await Api.today();
   if (t) {
     st.online = true;
+    if (t.country) { st.country = t.country; Store.set('country', t.country); }
     st.day = t.day;
     st.seed = t.seed >>> 0;
     renderHome();

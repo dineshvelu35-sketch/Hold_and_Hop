@@ -24,8 +24,8 @@ android {
         applicationId = "com.superapps.holdandhop"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.4.2"
+        versionCode = 9
+        versionName = "1.5.0"
         buildConfigField("String", "SHARE_LINK", "\"${(project.findProperty("shareLink") as String?) ?: ""}\"")
     }
 

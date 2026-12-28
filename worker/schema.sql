@@ -6,8 +6,12 @@ CREATE TABLE IF NOT EXISTS players (
   name        TEXT NOT NULL,
   token_hash  TEXT NOT NULL,
   push_token  TEXT,
-  created_at  INTEGER NOT NULL
+  created_at  INTEGER NOT NULL,
+  country     TEXT          -- two letters (IN, SG...), where they last played from, for the country board
 );
+-- a database made before the country board: run once
+--   ALTER TABLE players ADD COLUMN country TEXT;
+CREATE INDEX IF NOT EXISTS idx_players_country ON players (country);
 
 -- one row per player per daily course, keeps the best run
 CREATE TABLE IF NOT EXISTS daily_scores (

@@ -107,7 +107,7 @@
         </button>
         <button class="btn plain" id="btnHome">Home</button>
       </div>
-      <button class="btn plain" id="btnRemind" hidden>Remind me at 7pm for the next course</button>
+      <button class="btn plain" id="btnRemind" hidden>Remind me at <span class="ctime">7pm</span> for the next course</button>
     </section>
   </div>
 
@@ -124,7 +124,8 @@
       </div>
       <div class="seg" role="tablist" aria-label="Who">
         <button data-scope="group" class="on" role="tab">My group</button>
-        <button data-scope="global" role="tab">All India</button>
+        <button data-scope="country" role="tab" id="segCountry">All India</button>
+        <button data-scope="global" role="tab">Everyone</button>
       </div>
       <select id="groupPick" aria-label="Pick a group" hidden></select>
       <p class="sample" id="sampleNote" hidden>Sample names, only for this preview. Real ones show once the server is live.</p>
@@ -177,7 +178,7 @@
         <li><label><div class="grow"><b>Bigger text</b><small>Makes everything easier to read</small></div><input type="checkbox" class="switch" id="setBig"></label></li>
         <li><label><div class="grow"><b>Sound</b></div><input type="checkbox" class="switch" id="setSound"></label></li>
         <li><label><div class="grow"><b>Vibration</b></div><input type="checkbox" class="switch" id="setVib"></label></li>
-        <li><label><div class="grow"><b>Remind me at 7pm</b><small>When the new course opens. One message a day, no more.</small></div><input type="checkbox" class="switch" id="setRemind"></label></li>
+        <li><label><div class="grow"><b>Remind me at <span class="ctime">7pm</span></b><small>When the new course opens. One message a day, no more.</small></div><input type="checkbox" class="switch" id="setRemind"></label></li>
       </ul>
       <div class="how">
         <h3>How to play</h3>
@@ -187,7 +188,7 @@
         <p>Land on it for 1 point. Land right in the middle and a rangoli blooms on the floor, worth 2 points. Keep hitting the middle and it climbs to 4, 6, 8 and up to 32.</p>
         <p>The red radio and the puja plate are special. Stay on them for 2 seconds and you get bonus points.</p>
         <p>Medals start at 25 points: Iron, then Copper, Brass, Silver and Gold at 500.</p>
-        <p>Everyone plays the same course each day, so you can fairly compare with your family. A new one opens at 7pm.</p>
+        <p>Everyone plays the same course each day, so you can fairly compare with your family. A new one opens at <span class="ctime">7pm</span>.</p>
       </div>
       <p class="foot" id="foot">Hold &amp; Hop, version 1.3</p>
     </div>
